@@ -11,10 +11,16 @@ Part of [Passlify](../passlify-spec/README.md); one of five side-by-side repos u
 ## What it does
 
 1. **Sign in** — Keycloak OIDC (AppAuth, PKCE), once per shift.
-2. **Pick an event + gate** — only events you actually have permission to scan.
-3. **Download for offline** — a salted-hash manifest of that event's tickets.
+2. **Enter an event code** — the event's `publicId`. No browsing, no list.
+3. **Set a gate label** — "Main", "VIP", "North".
 4. **Scan** — camera, verdict, audio + haptic feedback, repeat.
-5. **Sync** — queued offline scans upload and reconcile; conflicts are surfaced, not hidden.
+5. **Roster** — who's arrived and who hasn't, broken down by ticket type.
+6. **Close event** — wipes local data and returns to the code screen. You stay signed in.
+
+Queued offline scans sync and reconcile in the background; conflicts are surfaced, not hidden.
+
+Five screens and one modal. That's the whole app — see
+[`GATE_APP_SPEC.md`](../passlify-spec/GATE_APP_SPEC.md) §9.8 for what's deliberately absent.
 
 ## How offline works
 
@@ -33,12 +39,28 @@ the real fix is a venue-local server, which is on the roadmap, not in v1.
 
 Full reasoning: [`GATE_APP_SPEC.md`](../passlify-spec/GATE_APP_SPEC.md) §5 and §7.
 
+## The roster, and the trade it costs
+
+The manifest carries every attendee's name and tier, so the roster works offline too. That means a
+**complete guest list sits on the phone while an event is open**.
+
+The privacy guarantee is therefore *lifetime*, not scope: encrypted at rest (SQLCipher, Keystore),
+one event at a time, **deleted the moment you close the event**, and **no export path** — no CSV, no
+share sheet, by design. A device lost during a live event does expose the roster; that window is the
+event's duration, and it's the accepted price of the feature.
+
 ## Stack
 
 Kotlin · Jetpack Compose · CameraX + ML Kit Barcode Scanning · Room (SQLCipher) · WorkManager ·
 AppAuth-Android · Retrofit + kotlinx.serialization · Hilt · Gradle (Kotlin DSL) · **minSdk 26**.
 
 `applicationId` = `com.passlify.gate`.
+
+**Dark-only**, in Passlify's own palette — violet-black `#0E0B16`, brand violet `#8B6BFF`, with the
+platform's existing semantic colours carrying the three verdicts (`#34C98A` allowed, `#E0A040`
+provisional, `#FF6B6E` denied). The scanner runs full-screen for hours at a night door; there is no
+light theme to build or test. Tokens and component specs:
+[`DESIGN_SYSTEM.md`](../passlify-spec/projects/passlify-gate-app/DESIGN_SYSTEM.md).
 
 ## Documentation
 
@@ -48,6 +70,7 @@ AppAuth-Android · Retrofit + kotlinx.serialization · Hilt · Gradle (Kotlin DS
 | Endpoint contracts | [`../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md`](../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md) |
 | Why a fifth repo | [ADR-0010](../passlify-spec/decisions/adr/0010-native-android-gate-app.md) |
 | Architecture, rules, state | [`../passlify-spec/projects/passlify-gate-app/`](../passlify-spec/projects/passlify-gate-app/) |
+| Design system (dark theme, Compose) | [`DESIGN_SYSTEM.md`](../passlify-spec/projects/passlify-gate-app/DESIGN_SYSTEM.md) |
 | Repo non-negotiables | [`.specify/memory/constitution.md`](.specify/memory/constitution.md) |
 | Agent session prompt | [`../passlify-spec/workflows/session-prompts/PASSLIFY_GATE_APP_SESSION.md`](../passlify-spec/workflows/session-prompts/PASSLIFY_GATE_APP_SESSION.md) |
 
@@ -67,16 +90,17 @@ Kit artifacts cover this app's internals and link to the contract rather than re
 
 ## Backend dependencies
 
-The app needs eight things from `passlify-core-service`, all specified and filed as
-`DEP-024`…`DEP-031`. Four are v1 blockers:
+The app needs nine things from `passlify-core-service`, all specified and filed as
+`DEP-024`…`DEP-032`. Five are v1 blockers, in this order:
 
 | DEP | What | Status |
 |-----|------|--------|
 | **DEP-024** | Event-scoped `SCAN` authz on `/scan` (**a live security defect** — over- *and* under-grants today) | proposed |
-| **DEP-025** | `GET /me/scannable-events` | proposed |
-| **DEP-026** | `GET /events/{id}/scan-manifest` | proposed |
+| **DEP-031** | Keycloak `passlify-gate` native client (realm JSON only) | proposed |
+| **DEP-032** | `GET /events/by-code/{code}` — resolve an event by its `publicId` | proposed |
+| **DEP-026** | `GET /events/{id}/scan-manifest` — offline manifest **+ the roster** | proposed |
 | **DEP-027** | `POST /scan/batch` | proposed |
-| DEP-028 | `GET /events/{id}/scans` | proposed |
-| DEP-029 | Un-check-in / re-admit | proposed |
 | DEP-030 | `firstGate` on `ALREADY_USED` | proposed |
-| DEP-031 | Keycloak `passlify-gate` native client (realm JSON only) | proposed |
+| DEP-028 | `GET /events/{id}/scans` | proposed |
+| DEP-025 | `GET /me/scannable-events` — *optional*, superseded by DEP-032 | proposed |
+| DEP-029 | Un-check-in / re-admit | proposed |

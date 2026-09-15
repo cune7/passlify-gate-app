@@ -55,17 +55,27 @@ and ask — never reach into another repo.
 - **Online wins**, always, including retroactively on sync.
 - **Three verdict states** (`Allowed` / `AllowedProvisional` / `Denied`) from day one.
 - **Never ship the QR secret to the device.** HMAC is symmetric. Not negotiable.
-- **Never persist a raw ticket id** — salted hashes only. **Attendee names only for personalized
-  ticket types.**
+- **Never persist a raw ticket id** — salted hashes only.
+- **The manifest is the roster** and holds every attendee name. The privacy guarantee is *lifetime*:
+  SQLCipher, one event at a time, **wipe on close**, **no export path** — never add one.
 - **Never block a scan** on a token refresh, a manifest download, or a sync.
 - **Audio + haptic feedback is functional**, not polish — the operator is looking at people, not the
   screen.
 - `domain/` has **no `android.*` imports**.
+- **Dark-only, Passlify-branded** — follow `DESIGN_SYSTEM.md`, never stock Material blue.
+- **Five screens and one modal.** If a feature doesn't help someone get through a door, it doesn't
+  belong here.
 
 ## Blocked vs. ready
-Ready now: **GATE-T1** — Gradle/Compose scaffold, CameraX + ML Kit decode against a locally-generated
-QR, verdict model, feedback, dedup/cooldown. Deliberately API-free.
-Blocked: GATE-T2/T3 (**DEP-031 / DEP-024 / DEP-025**), GATE-T4 (**DEP-026**), GATE-T5 (**DEP-027**).
+**The flow:** sign in once per shift → paste an **event code** (`Event.publicId`) → set a gate label
+→ scan → **roster** (who's in, who isn't, by tier) → close event (wipes local data, keeps the
+session).
+
+Ready now: **GATE-T1** — Gradle/Compose scaffold, **dark Passlify theme**, CameraX + ML Kit decode
+against a locally-generated QR, three-state verdict model + full-bleed overlay, feedback,
+dedup/cooldown. Deliberately API-free.
+Blocked: GATE-T2/T3 (**DEP-031 / DEP-024 / DEP-032**), GATE-T4 + T4b (**DEP-026**), GATE-T5
+(**DEP-027**).
 
 Port the tuned constants from `../passlify-admin-ui/src/features/events/checkin/useCheckIn.ts`
 (dedup 3500ms, cooldown 1400ms) — they were tuned at real doors. Don't re-derive them.

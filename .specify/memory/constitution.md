@@ -42,16 +42,32 @@ phones admit the same ticket, the first `scannedAt` wins on sync and the conflic
 operator and the organizer. We do not pretend to have solved a problem that is inherent to partition
 tolerance.
 
-### V. Secrets and PII stay off the device
+### V. Secrets never reach the device; PII is bounded by lifetime
 
 The QR signing secret is **never** shipped to a client — HMAC is symmetric, so a verify key is a sign
 key, and one compromised phone would forge tickets forever. Raw ticket ids are never persisted;
-offline membership is proven against salted hashes only. Attendee names are stored only for
-personalized ticket types. Tokens live in `EncryptedSharedPreferences`, the database under SQLCipher,
-and both are purged 7 days after the event ends.
+offline membership is proven against salted hashes only.
 
-No analytics SDK. No location. No ticket or attendee data in crash reports. Camera frames are decoded
-in memory and never written to disk.
+**The manifest does hold a full attendee roster while an event is open** — every name, every tier —
+because the roster screen ("who's arrived, who hasn't") is impossible without it. That is a
+deliberate trade, and the price is paid in **lifetime, not scope**:
+
+- SQLCipher, key in the Android Keystore, device screen lock required.
+- **One event's roster at a time.**
+- **Closing the event deletes it immediately** — not a scheduled purge, a delete on the way out.
+- **No export, no share, no copy.** There is no CSV button and there must never be one.
+
+Tokens live in `EncryptedSharedPreferences`. No analytics SDK. No location. No ticket or attendee data
+in crash reports. Camera frames are decoded in memory and never written to disk.
+
+### V-a. Five screens, one modal
+
+Sign in · enter event code · gate label · scanner · roster — plus the verdict overlay. That is the
+whole app.
+
+Every screen a tired operator navigates past at 01:00 is a cost. No dashboards, no revenue, no
+charts, no event editing, no multi-event state. **If a feature does not help someone get through a
+door, it does not belong here.** Additions require a reason written down, not just an idea.
 
 ### VI. Nothing blocks a scan
 
@@ -96,6 +112,10 @@ This app scans tickets. It does not sell them (that is box office, organizer-sid
 (`passlify-admin-ui`), or display prices. **If you find yourself formatting currency, you are
 off-scope.**
 
+It is **dark-only** and carries Passlify's own visual language (violet-black `#0E0B16`, brand violet
+`#8B6BFF`), not stock Material — it is handed to staff who have never seen the product. Tokens and
+component specs live in `../passlify-spec/projects/passlify-gate-app/DESIGN_SYSTEM.md`.
+
 It does not replace the browser check-in surface in `passlify-admin-ui`, which stays supported and is
 this app's behavioural reference. Constants tuned at real doors — dedup 3500ms, cooldown 1400ms — are
 **ported, not re-derived**.
@@ -121,4 +141,8 @@ case only with the reason recorded at the call site; silent exceptions are not p
 Every plan and task must be checkable against these principles. "Built" and "verified against a
 running backend" are different claims — always say which one you have.
 
-**Version**: 1.0.0 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-09-15
+**Version**: 1.1.0 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-09-15
+
+*(1.1.0 — Principle V revised: the manifest now carries a full attendee roster, so the PII guarantee
+moved from "names only for personalized types" to "bounded lifetime + wipe on close + no export".
+Added V-a, the five-screen scope limit.)*
