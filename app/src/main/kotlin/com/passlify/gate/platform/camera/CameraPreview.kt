@@ -1,0 +1,110 @@
+package com.passlify.gate.platform.camera
+
+import android.util.Log
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import kotlinx.coroutines.suspendCancellableCoroutine
+
+/**
+ * Live camera feed with QR analysis bound to the composable's lifecycle.
+ *
+ * [paused] stops *decoding*, not the preview — during a cooldown the operator should still
+ * see the camera, just not trigger another scan. Freezing the image instead makes the app
+ * look crashed at exactly the moment someone is waiting to be let in.
+ */
+@Composable
+fun CameraPreview(
+    onQrDecoded: (String) -> Unit,
+    paused: Boolean,
+    torchOn: Boolean,
+    useFrontCamera: Boolean,
+    modifier: Modifier = Modifier,
+    onTorchAvailability: (Boolean) -> Unit = {},
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnDecoded by rememberUpdatedState(onQrDecoded)
+    val currentPaused by rememberUpdatedState(paused)
+
+    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    var camera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { analysisExecutor.shutdown() }
+    }
+
+    LaunchedEffect(useFrontCamera) {
+        val provider = ProcessCameraProvider.getInstance(context).await(ContextCompat.getMainExecutor(context))
+
+        val preview = Preview.Builder().build().apply { setSurfaceProvider(previewView.surfaceProvider) }
+
+        val analyzer = QrCodeAnalyzer { raw ->
+            // Cheap early-out: the pipeline is running, we just ignore results while the
+            // verdict overlay is up. Cheaper than tearing the analyser down and back up.
+            if (!currentPaused) currentOnDecoded(raw)
+        }
+
+        val analysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+            .apply { setAnalyzer(analysisExecutor, analyzer) }
+
+        val selector = if (useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+
+        try {
+            provider.unbindAll()
+            camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+            onTorchAvailability(camera?.cameraInfo?.hasFlashUnit() == true)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to bind camera use cases", e)
+            onTorchAvailability(false)
+        }
+    }
+
+    LaunchedEffect(torchOn, camera) {
+        runCatching { camera?.cameraControl?.enableTorch(torchOn) }
+    }
+
+    AndroidView(factory = { previewView }, modifier = modifier)
+}
+
+/**
+ * `ProcessCameraProvider.getInstance` hands back a ListenableFuture. Bridging it here keeps
+ * the `concurrent-futures-ktx` dependency out of the build for the sake of one call site.
+ */
+private suspend fun <T> ListenableFuture<T>.await(executor: Executor): T =
+    suspendCancellableCoroutine { cont ->
+        addListener(
+            {
+                try {
+                    cont.resumeWith(Result.success(get()))
+                } catch (e: Exception) {
+                    cont.resumeWith(Result.failure(e))
+                }
+            },
+            executor,
+        )
+        cont.invokeOnCancellation { cancel(false) }
+    }
+
+private const val TAG = "CameraPreview"

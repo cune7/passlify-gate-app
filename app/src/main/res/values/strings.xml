@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Passlify Gate</string>
+
+    <!-- Scanner -->
+    <string name="scanner_title">Scan tickets</string>
+    <string name="scanner_hint">Point the camera at a ticket QR code</string>
+    <string name="scanner_torch_on">Turn on torch</string>
+    <string name="scanner_torch_off">Turn off torch</string>
+    <string name="scanner_flip_camera">Switch camera</string>
+    <string name="scanner_simulate">Simulate a scan (debug)</string>
+
+    <!-- Camera permission -->
+    <string name="camera_permission_title">Camera access needed</string>
+    <string name="camera_permission_body">Passlify Gate reads ticket QR codes with the camera. Nothing is recorded — frames are decoded in memory and never saved.</string>
+    <string name="camera_permission_grant">Allow camera</string>
+    <string name="camera_permission_denied">Camera access was refused. Enable it in Settings to scan tickets.</string>
+    <string name="camera_permission_settings">Open settings</string>
+
+    <!-- Status bar -->
+    <string name="status_online">Online</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_degraded">No manifest — online only</string>
+    <string name="status_queued">%1$d queued</string>
+    <string name="status_admitted">%1$d in</string>
+
+    <!--
+      Verdict copy. Tells the operator WHAT TO DO — never the name of an enum.
+      "VOID" means nothing at a door; "send them to the box office" does.
+    -->
+    <string name="verdict_allowed">Let them in</string>
+    <string name="verdict_allowed_provisional">Let them in</string>
+    <string name="verdict_provisional_note">Offline — will sync</string>
+
+    <string name="deny_already_used">Already scanned</string>
+    <string name="deny_already_used_detail">Admitted %1$s at %2$s</string>
+    <string name="deny_already_used_detail_no_gate">Admitted %1$s</string>
+    <string name="deny_already_used_detail_unknown">This ticket has already been used</string>
+
+    <string name="deny_void">Ticket cancelled</string>
+    <string name="deny_void_detail">Refunded or voided. Send to the box office.</string>
+
+    <string name="deny_wrong_event">Wrong event</string>
+    <string name="deny_wrong_event_detail">This ticket is for another event.</string>
+
+    <string name="deny_bad_signature">Not a Passlify ticket</string>
+    <string name="deny_bad_signature_detail">Forged or damaged code.</string>
+
+    <string name="deny_not_found">Unknown ticket</string>
+    <string name="deny_not_found_detail">Not issued for this event.</string>
+
+    <string name="deny_outside_validity">Not valid now</string>
+    <string name="deny_outside_validity_detail">Outside this ticket\'s entry window.</string>
+
+    <string name="deny_not_a_ticket">Not a ticket</string>
+    <string name="deny_not_a_ticket_detail">That QR code isn\'t a Passlify ticket.</string>
+
+    <string name="verdict_serial">Ticket %1$s</string>
+    <string name="verdict_dismiss">Dismiss</string>
+
+    <!-- Degraded / not-yet-built states -->
+    <string name="needs_server_title">Can\'t verify</string>
+    <string name="needs_server_detail">No manifest downloaded and no connection. Nothing can confirm this ticket.</string>
+</resources>

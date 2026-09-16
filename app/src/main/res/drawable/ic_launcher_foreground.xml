@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Placeholder launcher mark: a QR-frame glyph in Passlify violet.
+
+  TODO(GATE-T1): replace with the real asset. Source it from
+  passlify-admin-ui/src/assets/brand/mark.png (there is no shared package — ADR-0009).
+  Note the in-APP mark must be brand-icon-noqr.svg: the standard Passlify mark contains a
+  QR motif, which is confusing on a screen whose job is reading QR codes. The launcher icon
+  is the one place the QR motif is fine.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#8B6BFF"
+        android:pathData="M34,34h14v14h-14z M60,34h14v14h-14z M34,60h14v14h-14z" />
+    <path
+        android:fillColor="#7C5CFF"
+        android:pathData="M60,60h6v6h-6z M68,60h6v6h-6z M60,68h6v6h-6z M68,68h6v6h-6z" />
+</vector>

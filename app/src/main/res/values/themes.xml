@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Dark-only by design (GATE_APP_SPEC.md §9.11): the scanner runs full-screen for hours
+      at a night door. There is no values-night/ variant because there is no light theme.
+    -->
+    <style name="Theme.PasslifyGate" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/passlify_black</item>
+        <item name="android:navigationBarColor">@color/passlify_black</item>
+        <item name="android:windowBackground">@color/passlify_black</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

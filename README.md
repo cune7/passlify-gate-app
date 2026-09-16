@@ -5,8 +5,13 @@ in under a second — **including when the venue has no internet**.
 
 Part of [Passlify](../passlify-spec/README.md); one of five side-by-side repos under `~/repo/passlify/`.
 
-> **Status: specified, not scaffolded.** The specification is complete and Spec Kit is initialized.
-> There is no application code yet.
+> **Status: scaffolded (GATE-T1).** Gradle/Compose project, dark Passlify theme, CameraX +
+> ML Kit decoding, the three-state verdict model, audio/haptic feedback and the scan gate are
+> in. **No backend yet** — the app runs against an in-memory demo manifest.
+>
+> `:domain` is verified: **45 unit tests, 0 failures.** `:app` has **not** been compiled —
+> the authoring machine has no Android SDK. Expect a first Android Studio sync to have
+> opinions.
 
 ## What it does
 
@@ -61,6 +66,47 @@ platform's existing semantic colours carrying the three verdicts (`#34C98A` allo
 provisional, `#FF6B6E` denied). The scanner runs full-screen for hours at a night door; there is no
 light theme to build or test. Tokens and component specs:
 [`DESIGN_SYSTEM.md`](../passlify-spec/projects/passlify-gate-app/DESIGN_SYSTEM.md).
+
+## Getting started
+
+Open the project in **Android Studio** (it brings its own JDK, Gradle and SDK) and let it sync.
+From the command line you need `ANDROID_HOME` pointing at an SDK with platform 36:
+
+```bash
+./gradlew :domain:test          # pure-JVM rules — no Android SDK needed
+./gradlew :app:assembleDebug    # needs the SDK
+./gradlew lint test assembleDebug
+```
+
+The Gradle wrapper is pinned to 9.7.1 with a `distributionSha256Sum`, so a tampered or
+truncated download fails loudly instead of running.
+
+### Trying it without a backend
+
+Nothing is wired to `passlify-core-service` yet. The debug build seeds an in-memory demo
+manifest (`demo/DemoTicketManifest.kt`) with five tickets — valid, already-used, and voided —
+and puts numbered buttons at the bottom of the scanner that feed real tokens through the real
+pipeline. Point the camera at any other QR code (a wifi code, a poster) and you get the
+genuine **"Not a ticket"** path.
+
+Scan the same demo ticket twice and the second is refused `ALREADY_USED`, because the local
+manifest records the admission — the same mechanism that will work offline in P2.
+
+**`DemoTicketManifest` is deleted in P2**, not grown. It exists behind the same
+`TicketManifest` / `ScanRecorder` interfaces the Room-backed implementation will use, so
+swapping it changes one Hilt binding and nothing else.
+
+## Module layout
+
+```
+:domain   pure Kotlin/JVM. Verdict rules, token decoding, scan admission.
+          NO android.* imports — that is what keeps it testable in milliseconds.
+:app      Compose UI, CameraX + ML Kit, Hilt, platform services.
+```
+
+The rule that matters: **everything that decides whether a person gets through a door lives in
+`:domain`**, where it is unit-tested on the JVM. If you reach for an emulator to test a rule,
+the rule is in the wrong module.
 
 ## Documentation
 
