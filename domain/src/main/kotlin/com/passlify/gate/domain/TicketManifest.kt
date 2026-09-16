@@ -12,19 +12,35 @@ import java.time.Instant
  *
  * P2 backs this with Room. Until then [Unavailable] stands in and every lookup misses.
  */
-fun interface TicketManifest {
+interface TicketManifest {
 
     /** `null` when this ticket isn't in the manifest, or no manifest is loaded. */
     fun lookup(ticketId: String): ManifestEntry?
 
+    /**
+     * Every entry, for the roster ([Roster]).
+     *
+     * The manifest doubles as the attendee list — "who's arrived, who hasn't" — so the roster
+     * needs no second data source and no extra endpoint, and works identically online and off.
+     */
+    fun all(): List<ManifestEntry>
+
     companion object {
         /** No manifest downloaded — the app is in DEGRADED mode and must go to the server. */
-        val Unavailable = TicketManifest { null }
+        val Unavailable = object : TicketManifest {
+            override fun lookup(ticketId: String): ManifestEntry? = null
+            override fun all(): List<ManifestEntry> = emptyList()
+        }
     }
 }
 
 /** One ticket, as the manifest knows it. */
 data class ManifestEntry(
+    /**
+     * Opaque stable key for this entry — the **salted hash** in the real manifest, so nothing
+     * here is a raw ticket id. Used for list keys and nothing else; never rendered.
+     */
+    val id: String,
     val ticketTypeId: String,
     val ticketTypeName: String,
     val status: TicketStatus,

@@ -8,6 +8,8 @@ import com.passlify.gate.domain.ScanOutcome
 import com.passlify.gate.domain.ScanPipeline
 import com.passlify.gate.domain.Verdict
 import com.passlify.gate.platform.feedback.ScanFeedback
+import com.passlify.gate.session.GateSession
+import com.passlify.gate.session.SessionStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -33,8 +35,15 @@ import kotlinx.coroutines.launch
 class ScannerViewModel @Inject constructor(
     private val pipeline: ScanPipeline,
     private val feedback: ScanFeedback,
-    private val session: ScanSession,
+    private val sessionStore: SessionStore,
 ) : ViewModel() {
+
+    /**
+     * Read per scan rather than captured once: the gate label can change without the screen
+     * being recreated, and a scan recorded against a stale door is a scan nobody can trace.
+     */
+    private val session: GateSession.Open?
+        get() = sessionStore.state.value as? GateSession.Open
 
     private val _state = MutableStateFlow(ScannerUiState())
     val state: StateFlow<ScannerUiState> = _state.asStateFlow()
@@ -46,7 +55,10 @@ class ScannerViewModel @Inject constructor(
      * badge sits in frame. The pipeline decides which of those is a scan.
      */
     fun onQrDecoded(raw: String) {
-        when (val outcome = pipeline.submit(raw, session.eventId, session.gate)) {
+        // No open event means no scanner on screen; ignoring is the only correct answer.
+        val active = session ?: return
+
+        when (val outcome = pipeline.submit(raw, active.event.id, active.gate)) {
             is ScanOutcome.Decided -> {
                 feedback.signal(outcome.verdict)
                 show(verdict = outcome.verdict)
@@ -142,14 +154,3 @@ data class ScannerUiState(
     val scanningPaused: Boolean get() = verdict != null || needsServer || failed
 }
 
-/**
- * The event and gate currently being worked.
- *
- * P0 stub: a fixed demo event. P0c replaces this with the event resolved from the code the
- * operator entered (DEP-032), and "close event" clears it.
- */
-data class ScanSession(
-    val eventId: String,
-    val eventName: String,
-    val gate: String?,
-)

@@ -29,21 +29,14 @@ class ScanPipelineTest {
         }
     }
 
-    private fun entry(status: TicketStatus = TicketStatus.VALID) = ManifestEntry(
-        ticketTypeId = "tt-1",
-        ticketTypeName = "VIP",
-        status = status,
-        attendeeName = "Marko Petrović",
-        serialSuffix = "0042",
-    )
+    private fun entry(status: TicketStatus = TicketStatus.VALID) = manifestEntry(status = status)
 
     private fun pipeline(
         recorder: ScanRecorder = SpyRecorder(),
         vararg entries: Pair<String, ManifestEntry>,
     ): Pair<ScanPipeline, ScanGate> {
         val gate = ScanGate(monotonic)
-        val map = entries.toMap()
-        val resolver = LocalVerdictResolver(QrTokenDecoder(), TicketManifest { map[it] })
+        val resolver = LocalVerdictResolver(QrTokenDecoder(), manifestOf(*entries))
         return ScanPipeline(gate, resolver, recorder, clock) to gate
     }
 
@@ -175,13 +168,7 @@ class ScanPipelineTest {
     fun `re-scanning a ticket this device just admitted is refused`() {
         // End-to-end through the pipeline: the recorder updated the manifest, so the second
         // presentation is ALREADY_USED. This is the offline double-entry guard.
-        val manifest = object : TicketManifest, ScanRecorder {
-            private val map = mutableMapOf(TokenFixtures.TICKET_ID to entry())
-            override fun lookup(ticketId: String) = map[ticketId]
-            override fun recordAdmission(ticketId: String, gate: String?, at: Instant) {
-                map[ticketId] = map.getValue(ticketId).copy(localUsedAt = at, localUsedGate = gate)
-            }
-        }
+        val manifest = RecordingManifest(TokenFixtures.TICKET_ID to entry())
         val gate = ScanGate(monotonic)
         val p = ScanPipeline(gate, LocalVerdictResolver(QrTokenDecoder(), manifest), manifest, clock)
 

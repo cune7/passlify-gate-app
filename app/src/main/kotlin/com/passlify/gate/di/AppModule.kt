@@ -1,5 +1,7 @@
 package com.passlify.gate.di
 
+import com.passlify.gate.BuildConfig
+import com.passlify.gate.demo.DemoEventResolver
 import com.passlify.gate.demo.DemoTicketManifest
 import com.passlify.gate.domain.LocalVerdictResolver
 import com.passlify.gate.domain.MonotonicClock
@@ -9,7 +11,9 @@ import com.passlify.gate.domain.ScanPipeline
 import com.passlify.gate.domain.ScanRecorder
 import com.passlify.gate.domain.TicketManifest
 import com.passlify.gate.platform.AndroidMonotonicClock
-import com.passlify.gate.ui.scanner.ScanSession
+import com.passlify.gate.session.EventResolver
+import com.passlify.gate.session.LocalDataWiper
+import com.passlify.gate.ui.DemoTokenSource
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -26,9 +30,10 @@ abstract class AppBindings {
     abstract fun monotonicClock(impl: AndroidMonotonicClock): MonotonicClock
 
     /**
-     * ⚠️ **GATE-T1 wiring.** P2 swaps both bindings to the Room-backed, SQLCipher-encrypted
-     * manifest. Nothing above these interfaces changes when it does — that is the point of
-     * binding them here rather than reaching for the concrete type.
+     * ⚠️ **GATE-T1 wiring.** P2 swaps the manifest bindings to the Room-backed,
+     * SQLCipher-encrypted implementation and P0c swaps [EventResolver] to a Retrofit one
+     * (DEP-032). Nothing above these interfaces changes when they do — that is the point of
+     * binding them here rather than reaching for the concrete types.
      */
     @Binds
     @Singleton
@@ -37,6 +42,10 @@ abstract class AppBindings {
     @Binds
     @Singleton
     abstract fun scanRecorder(impl: DemoTicketManifest): ScanRecorder
+
+    @Binds
+    @Singleton
+    abstract fun eventResolver(impl: DemoEventResolver): EventResolver
 }
 
 @Module
@@ -70,14 +79,20 @@ object AppModule {
     ): ScanPipeline = ScanPipeline(gate, resolver, recorder)
 
     /**
-     * P0 stub — a fixed demo event so the pipeline is exercisable with no backend.
-     * P0c replaces this with the event resolved from the operator's code (DEP-032).
+     * Deleting the event's local data on the way out.
+     *
+     * P2 replaces this with a Room transaction over the manifest, roster and acknowledged
+     * queue rows. The interface exists now so "close event" is already wired to a real wipe
+     * rather than being retrofitted later — by which time something will already be leaking.
      */
     @Provides
     @Singleton
-    fun scanSession(): ScanSession = ScanSession(
-        eventId = DemoTicketManifest.DEMO_EVENT_ID,
-        eventName = "Demo event (no backend)",
-        gate = "Main",
-    )
+    fun localDataWiper(manifest: DemoTicketManifest): LocalDataWiper =
+        LocalDataWiper { manifest.reset() }
+
+    /** Empty in release builds, so the demo controls cannot ship. */
+    @Provides
+    @Singleton
+    fun demoTokenSource(manifest: DemoTicketManifest): DemoTokenSource =
+        DemoTokenSource { if (BuildConfig.DEBUG) manifest.demoTokens else emptyList() }
 }

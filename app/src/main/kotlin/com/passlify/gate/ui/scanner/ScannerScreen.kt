@@ -19,14 +19,19 @@ import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -41,6 +46,7 @@ import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.google.accompanist.permissions.shouldShowRationale
 import com.passlify.gate.R
+import com.passlify.gate.domain.GateEvent
 import com.passlify.gate.platform.camera.CameraPreview
 import com.passlify.gate.ui.components.GateMode
 import com.passlify.gate.ui.components.GateStatusBar
@@ -57,12 +63,16 @@ import com.passlify.gate.ui.verdict.VerdictOverlay
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun ScannerScreen(
-    session: ScanSession,
+    event: GateEvent,
+    gate: String?,
+    onOpenRoster: () -> Unit,
+    onCloseEvent: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ScannerViewModel = hiltViewModel(),
-    /** GATE-T1 only: feeds a demo token through the real pipeline. Removed in P0c. */
-    debugTokens: List<String> = emptyList(),
+    /** GATE-T1 only: feeds a demo token through the real pipeline. */
+    demoTokens: List<String> = emptyList(),
 ) {
+    var confirmingClose by rememberSaveable { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val cameraPermission = rememberPermissionState(Manifest.permission.CAMERA)
 
@@ -88,10 +98,12 @@ fun ScannerScreen(
         GateStatusBar(
             // P0 has no network layer yet, so the mode is honestly DEGRADED.
             mode = GateMode.DEGRADED,
-            eventName = session.eventName,
+            eventName = listOfNotNull(event.name, gate).joinToString(" · "),
             admitted = state.admitted,
-            total = null,
+            total = event.ticketsIssued,
             queued = 0,
+            onOpenRoster = onOpenRoster,
+            onCloseEvent = { confirmingClose = true },
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
@@ -100,10 +112,17 @@ fun ScannerScreen(
             torchAvailable = state.torchAvailable,
             onToggleTorch = viewModel::toggleTorch,
             onFlipCamera = viewModel::flipCamera,
-            debugTokens = debugTokens,
+            debugTokens = demoTokens,
             onDebugScan = viewModel::onQrDecoded,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        if (confirmingClose) {
+            CloseEventDialog(
+                onConfirm = { confirmingClose = false; onCloseEvent() },
+                onDismiss = { confirmingClose = false },
+            )
+        }
 
         if (state.scanningPaused) {
             VerdictOverlay(
@@ -278,4 +297,29 @@ private fun CameraPermissionPrompt(
         Spacer(Modifier.height(24.dp))
         Button(onClick = onGrant) { Text(stringResource(R.string.camera_permission_grant)) }
     }
+}
+
+/**
+ * Closing an event deletes the roster and the manifest from the device — that is the whole
+ * privacy model (lifetime, not scope), so it is the one destructive action in the app and it
+ * asks first. In P3 it also refuses while unsynced scans remain.
+ */
+@Composable
+private fun CloseEventDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.close_event_title)) },
+        text = { Text(stringResource(R.string.close_event_body)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.close_event_confirm), color = PasslifyColors.Denied)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close_event_cancel)) }
+        },
+        containerColor = PasslifyColors.Surface,
+        titleContentColor = PasslifyColors.OnDark,
+        textContentColor = PasslifyColors.Muted,
+    )
 }

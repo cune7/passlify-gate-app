@@ -33,6 +33,8 @@ class DemoTicketManifest @Inject constructor() : TicketManifest, ScanRecorder {
 
     override fun lookup(ticketId: String): ManifestEntry? = entries[ticketId]
 
+    override fun all(): List<ManifestEntry> = entries.values.sortedBy { it.attendeeName }
+
     override fun recordAdmission(ticketId: String, gate: String?, at: Instant) {
         entries.computeIfPresent(ticketId) { _, entry ->
             entry.copy(status = TicketStatus.USED, localUsedAt = at, localUsedGate = gate)
@@ -55,6 +57,8 @@ class DemoTicketManifest @Inject constructor() : TicketManifest, ScanRecorder {
     private fun seed() {
         DEMO_TICKETS.forEach { t ->
             entries[t.ticketId] = ManifestEntry(
+                // Real manifests key on the salted hash; the demo has nothing to hide.
+                id = t.ticketId,
                 ticketTypeId = t.typeId,
                 ticketTypeName = t.typeName,
                 status = t.status,

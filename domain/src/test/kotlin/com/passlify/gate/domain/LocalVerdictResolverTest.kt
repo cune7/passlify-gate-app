@@ -10,10 +10,7 @@ class LocalVerdictResolverTest {
     private val now: Instant = Instant.parse("2026-09-18T19:00:00Z")
 
     private fun resolver(vararg entries: Pair<String, ManifestEntry>) =
-        LocalVerdictResolver(
-            decoder = QrTokenDecoder(),
-            manifest = entries.toMap().let { map -> TicketManifest { map[it] } },
-        )
+        LocalVerdictResolver(decoder = QrTokenDecoder(), manifest = manifestOf(*entries))
 
     private fun entry(
         status: TicketStatus = TicketStatus.VALID,
@@ -23,12 +20,9 @@ class LocalVerdictResolverTest {
         serverUsedAt: Instant? = null,
         localUsedAt: Instant? = null,
         localUsedGate: String? = null,
-    ) = ManifestEntry(
-        ticketTypeId = "tt-1",
-        ticketTypeName = "VIP",
+    ) = manifestEntry(
         status = status,
         attendeeName = name,
-        serialSuffix = "0042",
         validFrom = validFrom,
         validUntil = validUntil,
         serverUsedAt = serverUsedAt,

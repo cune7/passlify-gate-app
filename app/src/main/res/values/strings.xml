@@ -63,4 +63,51 @@
     <string name="scan_failed_detail">Nothing was recorded. Scan again.</string>
     <string name="needs_server_title">Can\'t verify</string>
     <string name="needs_server_detail">No manifest downloaded and no connection. Nothing can confirm this ticket.</string>
+
+    <!-- Event code entry -->
+    <string name="event_code_title">Open an event</string>
+    <string name="event_code_body">Enter the event code you were given.</string>
+    <string name="event_code_placeholder">EVENT CODE</string>
+    <string name="event_code_open">Open event</string>
+    <string name="event_code_use_demo">Use the demo code</string>
+    <string name="event_code_hint_length">%1$d characters</string>
+    <string name="event_code_hint_remaining">%1$d more to go</string>
+    <string name="event_code_hint_too_long">%1$d too many</string>
+    <string name="event_code_hint_bad_chars">Not part of a code: %1$s</string>
+    <string name="event_code_error_not_found">No event for that code, or you don\'t have access to it.</string>
+    <string name="event_code_error_unauthorized">Your session expired. Sign in again.</string>
+    <string name="event_code_error_offline">No connection. Opening an event needs one.</string>
+    <string name="event_code_error_unexpected">Something went wrong. Try again.</string>
+
+    <!-- Gate setup -->
+    <string name="gate_setup_tickets">%1$d tickets</string>
+    <string name="gate_setup_label">Which door?</string>
+    <string name="gate_setup_label_why">Recorded with every scan, so you can tell later where someone came in.</string>
+    <string name="gate_setup_placeholder">Main</string>
+    <string name="gate_setup_start">Start scanning</string>
+    <string name="gate_setup_wrong_event">Wrong event? Go back</string>
+
+    <!-- Roster -->
+    <string name="roster_title">Attendees</string>
+    <string name="roster_admitted">%1$d of %2$d in</string>
+    <string name="roster_back">Back to scanning</string>
+    <string name="roster_search_placeholder">Search name or ticket</string>
+    <string name="roster_filter_all">All</string>
+    <string name="roster_filter_not_arrived">Not arrived</string>
+    <string name="roster_arrived">Arrived</string>
+    <string name="roster_not_arrived">Not arrived yet</string>
+    <string name="roster_no_name">No name on ticket</string>
+    <string name="roster_empty">No tickets downloaded for this event yet.</string>
+    <string name="roster_empty_filtered">Nobody matches that.</string>
+
+    <!-- Status bar -->
+    <string name="status_in">in</string>
+    <string name="status_open_roster">Attendee list</string>
+    <string name="status_close_event">Close event</string>
+
+    <!-- Close event -->
+    <string name="close_event_title">Close this event?</string>
+    <string name="close_event_body">The attendee list and ticket data for this event will be deleted from this phone. You stay signed in.</string>
+    <string name="close_event_confirm">Close and delete</string>
+    <string name="close_event_cancel">Keep scanning</string>
 </resources>
