@@ -9,9 +9,9 @@ Part of [Passlify](../passlify-spec/README.md); one of five side-by-side repos u
 > ML Kit decoding, the three-state verdict model, audio/haptic feedback and the scan gate are
 > in. **No backend yet** — the app runs against an in-memory demo manifest.
 >
-> `:domain` is verified: **45 unit tests, 0 failures.** `:app` has **not** been compiled —
-> the authoring machine has no Android SDK. Expect a first Android Studio sync to have
-> opinions.
+> `:domain` and `:api` are verified: **65 unit tests, 0 failures.** `:app` has **not** been
+> compiled — the authoring machine has no Android SDK. Expect a first Android Studio sync to
+> have opinions.
 
 ## What it does
 
@@ -73,10 +73,15 @@ Open the project in **Android Studio** (it brings its own JDK, Gradle and SDK) a
 From the command line you need `ANDROID_HOME` pointing at an SDK with platform 36:
 
 ```bash
-./gradlew :domain:test          # pure-JVM rules — no Android SDK needed
-./gradlew :app:assembleDebug    # needs the SDK
+./gradlew :domain:test :api:test   # pure-JVM — no Android SDK needed
+./gradlew :app:assembleDebug       # needs the SDK
 ./gradlew lint test assembleDebug
 ```
+
+`:api:test` includes the **OpenAPI drift check**, which reads `../passlify-spec/openapi.json`
+directly. It needs the repos side by side (the documented workspace layout); set
+`PASSLIFY_OPENAPI` to override the path. It **fails** rather than skips when the contract is
+missing — a drift check that quietly does nothing is worse than none, because it reports green.
 
 The Gradle wrapper is pinned to 9.7.1 with a `distributionSha256Sum`, so a tampered or
 truncated download fails loudly instead of running.
@@ -101,8 +106,24 @@ swapping it changes one Hilt binding and nothing else.
 ```
 :domain   pure Kotlin/JVM. Verdict rules, token decoding, scan admission.
           NO android.* imports — that is what keeps it testable in milliseconds.
+:api      pure Kotlin/JVM. Wire DTOs + mappers, and the contract drift check.
 :app      Compose UI, CameraX + ML Kit, Hilt, platform services.
 ```
+
+Two of the three modules are pure JVM, which is deliberate: **65 of the tests run without an
+emulator**, in seconds.
+
+### Keeping up with the backend contract
+
+The web repos regenerate a typed client from `openapi.json` and fail CI on any diff (DEP-002).
+Kotlin has no clean equivalent, so `:api` keeps hand-written DTOs and `OpenApiContractTest`
+reads the contract and fails when they disagree **in either direction** — a field we invented,
+a field we're silently dropping, or an enum value the backend added that we don't handle.
+
+That last case is the one that matters: `DEP-029` is specified to add a `ScanResult` value and
+`DEP-030` adds fields to `TicketInfo`. This turns both from a silent runtime surprise into a
+build failure. Both directions are exercised — the check was verified by deliberately breaking
+it before being trusted.
 
 The rule that matters: **everything that decides whether a person gets through a door lives in
 `:domain`**, where it is unit-tested on the JVM. If you reach for an emulator to test a rule,

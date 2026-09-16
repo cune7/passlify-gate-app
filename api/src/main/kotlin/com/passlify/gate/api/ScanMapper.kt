@@ -1,0 +1,64 @@
+package com.passlify.gate.api
+
+import com.passlify.gate.api.dto.ScanDenyReasonDto
+import com.passlify.gate.api.dto.ScanResponseDto
+import com.passlify.gate.api.dto.ScanResultDto
+import com.passlify.gate.api.dto.TicketInfoDto
+import com.passlify.gate.domain.DenyReason
+import com.passlify.gate.domain.ScannedTicket
+import com.passlify.gate.domain.Verdict
+import java.time.Instant
+
+/**
+ * Turns a server response into the verdict the operator is shown.
+ *
+ * The one rule this file exists to enforce: a server `ALLOWED` becomes
+ * [Verdict.Allowed] — **never** `AllowedProvisional`. Provisional means "decided locally,
+ * pending sync", and mislabelling a confirmed admission as provisional would put it back in
+ * the sync queue and re-send it.
+ */
+object ScanMapper {
+
+    fun toVerdict(response: ScanResponseDto): Verdict {
+        val ticket = response.ticket?.toDomain()
+
+        return when (response.result) {
+            ScanResultDto.ALLOWED -> Verdict.Allowed(ticket ?: ScannedTicket())
+
+            ScanResultDto.DENIED -> Verdict.Denied(
+                reason = response.reason?.toDomain() ?: DenyReason.NOT_FOUND,
+                ticket = ticket,
+            )
+
+            // A 200 with no verdict is a contract violation, not an admission. Refusing is
+            // the only safe reading — the alternative lets someone in on a malformed body.
+            null -> Verdict.Denied(DenyReason.NOT_FOUND, ticket)
+        }
+    }
+
+    private fun TicketInfoDto.toDomain() = ScannedTicket(
+        ticketId = id,
+        serialSuffix = serialNumber?.takeLast(SERIAL_SUFFIX_LENGTH),
+        ticketTypeName = ticketTypeName,
+        attendeeName = attendeeName,
+        // On ALREADY_USED the backend puts the original admission in `firstUsedAt`; `usedAt`
+        // is the ticket's own timestamp and is the sensible fallback.
+        firstUsedAt = (firstUsedAt ?: usedAt)?.toInstantOrNull(),
+        // firstGate arrives once DEP-030 lands; until then the operator gets the time only.
+        firstGate = null,
+    )
+
+    private fun ScanDenyReasonDto.toDomain(): DenyReason = when (this) {
+        ScanDenyReasonDto.ALREADY_USED -> DenyReason.ALREADY_USED
+        ScanDenyReasonDto.VOID -> DenyReason.VOID
+        ScanDenyReasonDto.WRONG_EVENT -> DenyReason.WRONG_EVENT
+        ScanDenyReasonDto.BAD_SIGNATURE -> DenyReason.BAD_SIGNATURE
+        ScanDenyReasonDto.NOT_FOUND -> DenyReason.NOT_FOUND
+        ScanDenyReasonDto.OUTSIDE_VALIDITY -> DenyReason.OUTSIDE_VALIDITY
+    }
+
+    /** A timestamp we can't parse must not take down the door. */
+    private fun String.toInstantOrNull(): Instant? = runCatching { Instant.parse(this) }.getOrNull()
+
+    private const val SERIAL_SUFFIX_LENGTH = 4
+}

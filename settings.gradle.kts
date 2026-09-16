@@ -28,4 +28,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "passlify-gate-app"
 include(":app")
+include(":api")
 include(":domain")

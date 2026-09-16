@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      # The repos live side by side (passlify-spec/WORKSPACE.md), and the contract test
+      # resolves openapi.json as a sibling — so reproduce that layout here.
+      - name: Check out passlify-gate-app
+        uses: actions/checkout@v4
+        with:
+          path: passlify-gate-app
+
+      # Same gating the two web repos use for their gen:api drift check (DEP-002):
+      # set repo variable SPEC_REPO (e.g. cune7/passlify-spec) + secret SPEC_REPO_TOKEN.
+      - name: Check out passlify-spec (API contract)
+        id: spec
+        if: vars.SPEC_REPO != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.SPEC_REPO }}
+          token: ${{ secrets.SPEC_REPO_TOKEN }}
+          path: passlify-spec
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Pure-JVM modules: the verdict rules and the API contract check. No Android SDK
+      # needed, so this runs first and fails fast — it is where the rules that decide
+      # whether a person gets through a door actually live.
+      - name: Unit tests (:domain, :api)
+        if: vars.SPEC_REPO != ''
+        working-directory: passlify-gate-app
+        run: ./gradlew :domain:test :api:test --no-daemon
+
+      # Without the contract we can still test the domain, but NOT the drift check.
+      # Say so loudly rather than reporting a green build that checked less than it looks.
+      - name: Unit tests (:domain only — contract unavailable)
+        if: vars.SPEC_REPO == ''
+        working-directory: passlify-gate-app
+        run: |
+          echo "::warning title=OpenAPI drift check skipped::SPEC_REPO is not set, so passlify-spec was not checked out and :api:test (the contract drift check) did NOT run. Set the SPEC_REPO repo variable and the SPEC_REPO_TOKEN secret to enable it."
+          ./gradlew :domain:test --no-daemon
+
+      - name: Lint
+        working-directory: passlify-gate-app
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: Assemble debug APK
+        working-directory: passlify-gate-app
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            passlify-gate-app/*/build/reports/tests/
+            passlify-gate-app/app/build/reports/lint-results-*.html
+          retention-days: 7
+          if-no-files-found: ignore

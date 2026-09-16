@@ -52,6 +52,7 @@ kotlin {
 
 dependencies {
     implementation(project(":domain"))
+    implementation(project(":api"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
