@@ -5,13 +5,12 @@ in under a second — **including when the venue has no internet**.
 
 Part of [Passlify](../passlify-spec/README.md); one of five side-by-side repos under `~/repo/passlify/`.
 
-> **Status: scaffolded (GATE-T1).** Gradle/Compose project, dark Passlify theme, CameraX +
-> ML Kit decoding, the three-state verdict model, audio/haptic feedback and the scan gate are
-> in. **No backend yet** — the app runs against an in-memory demo manifest.
+> **Status: P0 scaffold complete, never compiled.** All five screens, the scan pipeline, the
+> dark Passlify theme, CameraX + ML Kit decoding and the offline roster are written. **No
+> backend yet** — it runs against an in-memory demo manifest and a demo event code.
 >
-> `:domain` and `:api` are verified: **65 unit tests, 0 failures.** `:app` has **not** been
-> compiled — the authoring machine has no Android SDK. Expect a first Android Studio sync to
-> have opinions.
+> `:domain` and `:api` are verified: **102 unit tests, 0 failures.** `:app` has **never been
+> compiled** — see [First sync](#first-sync-read-this) before you open it.
 
 ## What it does
 
@@ -67,6 +66,29 @@ provisional, `#FF6B6E` denied). The scanner runs full-screen for hours at a nigh
 light theme to build or test. Tokens and component specs:
 [`DESIGN_SYSTEM.md`](../passlify-spec/projects/passlify-gate-app/DESIGN_SYSTEM.md).
 
+## First sync (read this)
+
+**`:app` has never been compiled.** It was authored on a machine with no Android SDK, no
+Android Studio, and only JDK 25 (too new for AGP), so the Android module is careful,
+reviewed, statically-checked code that no compiler has ever seen.
+
+What *has* been verified: `:domain` and `:api` compile and pass 102 tests; every `R.string`
+and colour reference resolves; every cross-module import exists; braces balance. What that
+misses is most of what a compiler catches.
+
+**Expect the first sync to complain.** The likeliest places, roughly in order:
+
+| Risk | Why |
+|------|-----|
+| **AGP 9 DSL** in `app/build.gradle.kts` | AGP 9.4.0 is newer than the author's knowledge; block names and defaults may have moved |
+| **Compose API drift** | Compose BOM 2026.09 — some symbols get relocated between releases (`LocalLifecycleOwner` already had to move once) |
+| **CameraX binding** in `platform/camera/` | `bindToLifecycle` + the `ListenableFuture` bridge are unverified against 1.6.2 |
+| **Hilt graph** in `di/AppModule.kt` | Binding errors only appear at KSP time |
+| **Material icon names** | A handful are guessed from memory; wrong ones fail as unresolved references |
+
+None of this is subtle — it will be a list of unresolved references and DSL errors, not
+mysterious runtime behaviour. Paste the sync output back and it clears in one pass.
+
 ## Getting started
 
 Open the project in **Android Studio** (it brings its own JDK, Gradle and SDK) and let it sync.
@@ -88,29 +110,43 @@ truncated download fails loudly instead of running.
 
 ### Trying it without a backend
 
-Nothing is wired to `passlify-core-service` yet. The debug build seeds an in-memory demo
-manifest (`demo/DemoTicketManifest.kt`) with five tickets — valid, already-used, and voided —
-and puts numbered buttons at the bottom of the scanner that feed real tokens through the real
-pipeline. Point the camera at any other QR code (a wifi code, a poster) and you get the
-genuine **"Not a ticket"** path.
+Nothing is wired to `passlify-core-service` yet, but the whole flow walks end to end on a
+debug build:
 
-Scan the same demo ticket twice and the second is refused `ALREADY_USED`, because the local
-manifest records the admission — the same mechanism that will work offline in P2.
+1. **Enter event code** — tap *Use the demo code* (or type `7HQZ3K9M2XR4TB8VNW6PDJ0YAC`; try
+   it lowercase, with dashes, or with `O` for zero — all of those resolve, by design).
+2. **Name the door** — "Main", or any of the suggestion chips.
+3. **Scan.** Point the camera at *any* QR code — a wifi code, a poster — and you get the
+   genuine red **"Not a ticket"** path. The numbered debug buttons feed five demo tickets
+   (valid, already-used, voided) through the real pipeline for green/amber/red.
+4. **Roster** — the people icon in the status bar. Per-tier `admitted/total` chips, search
+   (try `petrovic` without the diacritic), and a not-arrived filter.
+5. **Close event** — the exit icon. Confirms, wipes the local data, returns to the code screen.
+   You stay signed in.
 
-**`DemoTicketManifest` is deleted in P2**, not grown. It exists behind the same
-`TicketManifest` / `ScanRecorder` interfaces the Room-backed implementation will use, so
-swapping it changes one Hilt binding and nothing else.
+Scan the same demo ticket twice and the second is refused `ALREADY_USED` with the time and
+gate it first came through — the local manifest recorded the admission. That is the offline
+double-entry guard, working today.
+
+The only code that is *stubbed* is the network: `EventResolver` recognises one demo code
+instead of calling `GET /events/by-code/{code}` (DEP-032). Everything else — decoding,
+resolution, recording, the roster — is the real implementation.
+
+**The demo classes are deleted, not grown.** `DemoTicketManifest` and `DemoEventResolver` sit
+behind the same `TicketManifest` / `ScanRecorder` / `EventResolver` interfaces the real
+implementations will use, so P0c and P2 each swap one Hilt binding and change nothing above it.
 
 ## Module layout
 
 ```
-:domain   pure Kotlin/JVM. Verdict rules, token decoding, scan admission.
+:domain   pure Kotlin/JVM. Verdict rules, token decoding, scan admission, the scan
+          pipeline, event-code parsing, the roster.
           NO android.* imports — that is what keeps it testable in milliseconds.
 :api      pure Kotlin/JVM. Wire DTOs + mappers, and the contract drift check.
-:app      Compose UI, CameraX + ML Kit, Hilt, platform services.
+:app      Compose UI, CameraX + ML Kit, Hilt, session state, platform services.
 ```
 
-Two of the three modules are pure JVM, which is deliberate: **65 of the tests run without an
+Two of the three modules are pure JVM, which is deliberate: **all 102 tests run without an
 emulator**, in seconds.
 
 ### Keeping up with the backend contract
