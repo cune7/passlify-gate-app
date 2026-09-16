@@ -59,6 +59,8 @@
     <string name="verdict_dismiss">Dismiss</string>
 
     <!-- Degraded / not-yet-built states -->
+    <string name="scan_failed_title">Scan didn\'t complete</string>
+    <string name="scan_failed_detail">Nothing was recorded. Scan again.</string>
     <string name="needs_server_title">Can\'t verify</string>
     <string name="needs_server_detail">No manifest downloaded and no connection. Nothing can confirm this ticket.</string>
 </resources>

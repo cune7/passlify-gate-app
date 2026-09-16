@@ -109,6 +109,7 @@ fun ScannerScreen(
             VerdictOverlay(
                 verdict = state.verdict,
                 needsServer = state.needsServer,
+                failed = state.failed,
                 held = state.held,
                 onHold = viewModel::holdVerdict,
                 onDismiss = viewModel::dismissVerdict,

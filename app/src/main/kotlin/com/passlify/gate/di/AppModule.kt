@@ -5,6 +5,7 @@ import com.passlify.gate.domain.LocalVerdictResolver
 import com.passlify.gate.domain.MonotonicClock
 import com.passlify.gate.domain.QrTokenDecoder
 import com.passlify.gate.domain.ScanGate
+import com.passlify.gate.domain.ScanPipeline
 import com.passlify.gate.domain.ScanRecorder
 import com.passlify.gate.domain.TicketManifest
 import com.passlify.gate.platform.AndroidMonotonicClock
@@ -54,11 +55,19 @@ object AppModule {
     ): LocalVerdictResolver = LocalVerdictResolver(decoder, manifest)
 
     /**
-     * Unscoped on purpose: [ScanGate] holds mutable dedup/cooldown state and is documented
-     * as single-pipeline. A singleton shared by two scanners would silently interleave them.
+     * Unscoped on purpose: [ScanGate] and [ScanPipeline] hold mutable per-scan-loop state and
+     * are documented as single-pipeline. A singleton shared by two scanners would silently
+     * interleave them.
      */
     @Provides
     fun scanGate(clock: MonotonicClock): ScanGate = ScanGate(clock)
+
+    @Provides
+    fun scanPipeline(
+        gate: ScanGate,
+        resolver: LocalVerdictResolver,
+        recorder: ScanRecorder,
+    ): ScanPipeline = ScanPipeline(gate, resolver, recorder)
 
     /**
      * P0 stub — a fixed demo event so the pipeline is exercisable with no backend.

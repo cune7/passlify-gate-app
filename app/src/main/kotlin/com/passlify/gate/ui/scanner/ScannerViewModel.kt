@@ -3,14 +3,12 @@ package com.passlify.gate.ui.scanner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.passlify.gate.domain.DenyReason
-import com.passlify.gate.domain.LocalDecision
 import com.passlify.gate.domain.ScanGate
-import com.passlify.gate.domain.LocalVerdictResolver
-import com.passlify.gate.domain.ScanRecorder
+import com.passlify.gate.domain.ScanOutcome
+import com.passlify.gate.domain.ScanPipeline
 import com.passlify.gate.domain.Verdict
 import com.passlify.gate.platform.feedback.ScanFeedback
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -21,21 +19,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Drives the scanner screen.
+ * Drives the scanner screen, and nothing more.
  *
- * Deliberately thin: the rules that decide whether someone gets in live in `:domain`, where
- * they are unit-tested on the JVM. What happens here is orchestration — admission control,
- * feedback, and the overlay's lifetime.
+ * Everything that decides whether a person gets in — admission control, local resolution,
+ * and the record-before-you-show-green ordering — lives in [ScanPipeline] in `:domain`,
+ * where it is unit-tested on the JVM. What's left here is presentation: feedback, the
+ * overlay's lifetime, and the camera controls.
  *
- * **P0 scope.** There is no network and no real manifest yet, so a well-formed ticket that
- * isn't in the demo manifest surfaces as [ScannerUiState.needsServer] rather than being
- * guessed at. That is the honest DEGRADED behaviour and the same code path P2/P3 will use.
+ * **P0 scope.** No network yet, so a well-formed ticket the demo manifest doesn't know
+ * surfaces as [ScannerUiState.needsServer] rather than being guessed at.
  */
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
-    private val resolver: LocalVerdictResolver,
-    private val scanGate: ScanGate,
-    private val recorder: ScanRecorder,
+    private val pipeline: ScanPipeline,
     private val feedback: ScanFeedback,
     private val session: ScanSession,
 ) : ViewModel() {
@@ -47,53 +43,44 @@ class ScannerViewModel @Inject constructor(
 
     /**
      * Called for every frame the camera decodes a QR code — many times a second while a
-     * badge sits in frame. [ScanGate] decides which of those is a scan.
+     * badge sits in frame. The pipeline decides which of those is a scan.
      */
     fun onQrDecoded(raw: String) {
-        when (scanGate.offer(raw)) {
-            is ScanGate.Admission.Accepted -> try {
-                handle(raw)
-            } finally {
-                // Always release, or the gate stays busy and the door stops.
-                scanGate.release()
-            }
-            // Duplicate / cooling down / busy / blank are all normal. Ignore them silently —
-            // beeping at a badge that simply hasn't moved would train operators to ignore beeps.
-            else -> Unit
-        }
-    }
-
-    private fun handle(raw: String) {
-        val now = Instant.now()
-
-        when (val decision = resolver.resolve(raw, session.eventId, now)) {
-            is LocalDecision.Decided -> {
-                val verdict = decision.verdict
-
-                // Record BEFORE showing green (constitution, Principle III). In P3 this is
-                // the durable queue write; if it fails, the scan must fail with it.
-                if (verdict is Verdict.AllowedProvisional) {
-                    verdict.ticket.ticketId?.let { recorder.recordAdmission(it, session.gate, now) }
-                }
-
-                feedback.signal(verdict)
-                show(verdict, needsServer = false)
+        when (val outcome = pipeline.submit(raw, session.eventId, session.gate)) {
+            is ScanOutcome.Decided -> {
+                feedback.signal(outcome.verdict)
+                show(verdict = outcome.verdict)
             }
 
-            is LocalDecision.NeedsServer -> {
-                // Well-formed, right event, but nothing here can confirm it. Do not invent a
-                // verdict in either direction.
+            is ScanOutcome.NeedsServer -> {
                 feedback.signal(Verdict.Denied(DenyReason.NOT_FOUND))
-                show(verdict = null, needsServer = true)
+                show(needsServer = true)
+            }
+
+            // A repeat of a badge still in frame, a scan during the cooldown, or empty input.
+            // Show nothing and make no sound — beeping at a badge that hasn't moved trains
+            // operators to ignore beeps.
+            is ScanOutcome.Ignored -> Unit
+
+            // Something broke mid-scan, most importantly the durable record. This is neither
+            // an admit nor a refusal: it means "try again", and the operator must be told.
+            is ScanOutcome.Failed -> {
+                feedback.signal(Verdict.Denied(DenyReason.NOT_FOUND))
+                show(failed = true)
             }
         }
     }
 
-    private fun show(verdict: Verdict?, needsServer: Boolean) {
+    private fun show(
+        verdict: Verdict? = null,
+        needsServer: Boolean = false,
+        failed: Boolean = false,
+    ) {
         _state.update {
             it.copy(
                 verdict = verdict,
                 needsServer = needsServer,
+                failed = failed,
                 held = false,
                 admitted = if (verdict?.isAdmitted == true) it.admitted + 1 else it.admitted,
             )
@@ -121,7 +108,7 @@ class ScannerViewModel @Inject constructor(
 
     fun dismissVerdict() {
         dismissJob?.cancel()
-        _state.update { it.copy(verdict = null, needsServer = false, held = false) }
+        _state.update { it.copy(verdict = null, needsServer = false, failed = false, held = false) }
     }
 
     fun toggleTorch() = _state.update { it.copy(torchOn = !it.torchOn) }
@@ -140,8 +127,10 @@ class ScannerViewModel @Inject constructor(
 /** Everything the scanner screen renders. */
 data class ScannerUiState(
     val verdict: Verdict? = null,
-    /** Well-formed ticket we cannot confirm — no manifest, no network. */
+    /** Well-formed ticket we cannot confirm — no manifest, no connection. */
     val needsServer: Boolean = false,
+    /** The scan broke before it could be recorded. Not a refusal — "try again". */
+    val failed: Boolean = false,
     /** True while the operator is holding the overlay open. */
     val held: Boolean = false,
     val admitted: Int = 0,
@@ -149,8 +138,8 @@ data class ScannerUiState(
     val torchAvailable: Boolean = false,
     val useFrontCamera: Boolean = false,
 ) {
-    /** Decoding pauses while a verdict is on screen — one badge, one scan. */
-    val scanningPaused: Boolean get() = verdict != null || needsServer
+    /** Decoding pauses while anything is on screen — one badge, one scan. */
+    val scanningPaused: Boolean get() = verdict != null || needsServer || failed
 }
 
 /**

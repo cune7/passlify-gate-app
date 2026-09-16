@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +56,8 @@ import java.time.Instant
 fun VerdictOverlay(
     verdict: Verdict?,
     needsServer: Boolean,
+    /** The scan broke before it could be recorded — neither an admit nor a refusal. */
+    failed: Boolean,
     /** True once the operator has pinned this open; the next tap then clears it. */
     held: Boolean,
     onHold: () -> Unit,
@@ -62,6 +65,12 @@ fun VerdictOverlay(
     modifier: Modifier = Modifier,
 ) {
     val style = when {
+        failed -> VerdictStyle(
+            background = PasslifyColors.Provisional,
+            icon = Icons.Default.Refresh,
+            headline = stringResource(R.string.scan_failed_title),
+            detail = stringResource(R.string.scan_failed_detail),
+        )
         needsServer -> VerdictStyle(
             background = PasslifyColors.Muted,
             icon = Icons.Default.HelpOutline,
