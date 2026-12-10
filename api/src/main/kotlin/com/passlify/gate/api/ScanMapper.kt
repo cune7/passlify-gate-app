@@ -44,8 +44,8 @@ object ScanMapper {
         // On ALREADY_USED the backend puts the original admission in `firstUsedAt`; `usedAt`
         // is the ticket's own timestamp and is the sensible fallback.
         firstUsedAt = (firstUsedAt ?: usedAt)?.toInstantOrNull(),
-        // firstGate arrives once DEP-030 lands; until then the operator gets the time only.
-        firstGate = null,
+        // DEP-030: the door they came through, which is what settles a dispute.
+        firstGate = firstUsedGate?.takeIf { it.isNotBlank() },
     )
 
     private fun ScanDenyReasonDto.toDomain(): DenyReason = when (this) {

@@ -22,6 +22,8 @@ data class ScanRequestDto(
     val qrToken: String,
     val eventId: String,
     val gate: String? = null,
+    /** The event gate's id, when the gate is a registered `EventGate` rather than free text. */
+    val gateId: String? = null,
 )
 
 /**
@@ -45,6 +47,10 @@ data class TicketInfoDto(
     val usedAt: String? = null,
     /** Populated only on `ALREADY_USED`: when the holder actually got in. */
     val firstUsedAt: String? = null,
+    /** Populated only on `ALREADY_USED`: which door the holder came through (DEP-030). */
+    val firstUsedGate: String? = null,
+    /** Populated only on `ALREADY_USED`: who scanned them in. */
+    val firstUsedByName: String? = null,
 )
 
 /** `GET /api/v1/events/{id}/scan-summary`. */
@@ -54,6 +60,26 @@ data class ScanSummaryResponseDto(
     val valid: Long? = null,
     val used: Long? = null,
     val voided: Long? = null,
+    val byGate: List<ScanGateStatsDto>? = null,
+    val byOperator: List<ScanOperatorStatsDto>? = null,
+)
+
+@Serializable
+data class ScanGateStatsDto(
+    val gateId: String? = null,
+    val gate: String? = null,
+    val allowed: Long? = null,
+    val denied: Long? = null,
+    val lastScanAt: String? = null,
+)
+
+@Serializable
+data class ScanOperatorStatsDto(
+    val operatorId: String? = null,
+    val operatorName: String? = null,
+    val allowed: Long? = null,
+    val denied: Long? = null,
+    val lastScanAt: String? = null,
 )
 
 @Serializable

@@ -19,6 +19,7 @@ class ScanMapperTest {
         serial: String? = "PASS-A1B2C3-0042",
         usedAt: String? = null,
         firstUsedAt: String? = null,
+        firstUsedGate: String? = null,
     ) = TicketInfoDto(
         id = "t-1",
         serialNumber = serial,
@@ -27,6 +28,7 @@ class ScanMapperTest {
         status = TicketStatusDto.USED,
         usedAt = usedAt,
         firstUsedAt = firstUsedAt,
+        firstUsedGate = firstUsedGate,
     )
 
     @Test
@@ -128,12 +130,25 @@ class ScanMapperTest {
     }
 
     @Test
-    fun `firstGate stays null until DEP-030 lands`() {
+    fun `firstUsedGate becomes the first gate on ALREADY_USED (DEP-030)`() {
         val verdict = ScanMapper.toVerdict(
             ScanResponseDto(
                 result = ScanResultDto.DENIED,
                 reason = ScanDenyReasonDto.ALREADY_USED,
-                ticket = ticket(firstUsedAt = "2026-09-18T18:18:02Z"),
+                ticket = ticket(firstUsedAt = "2026-09-18T18:18:02Z", firstUsedGate = "Glavni ulaz B"),
+            ),
+        ).shouldBeInstanceOf<Verdict.Denied>()
+
+        verdict.ticket?.firstGate shouldBe "Glavni ulaz B"
+    }
+
+    @Test
+    fun `a blank firstUsedGate is treated as unknown, not as a gate called nothing`() {
+        val verdict = ScanMapper.toVerdict(
+            ScanResponseDto(
+                result = ScanResultDto.DENIED,
+                reason = ScanDenyReasonDto.ALREADY_USED,
+                ticket = ticket(firstUsedAt = "2026-09-18T18:18:02Z", firstUsedGate = " "),
             ),
         ).shouldBeInstanceOf<Verdict.Denied>()
 
