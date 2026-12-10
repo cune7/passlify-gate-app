@@ -3,14 +3,9 @@ package com.passlify.gate.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * There is no light theme and no dynamic colour.
@@ -32,44 +27,38 @@ fun PasslifyGateTheme(content: @Composable () -> Unit) {
 }
 
 private val PasslifyDarkScheme = darkColorScheme(
-    primary = PasslifyColors.Violet,
-    onPrimary = PasslifyColors.Black,
-    secondary = PasslifyColors.VioletLight,
-    onSecondary = PasslifyColors.Black,
-    background = PasslifyColors.Black,
-    onBackground = PasslifyColors.OnDark,
+    primary = PasslifyColors.Primary,
+    onPrimary = PasslifyColors.OnPrimary,
+    primaryContainer = PasslifyColors.PrimarySoft,
+    onPrimaryContainer = PasslifyColors.PrimarySoftFg,
+    secondary = PasslifyColors.PrimarySoftFg,
+    onSecondary = PasslifyColors.Background,
+    secondaryContainer = PasslifyColors.PrimarySoft,
+    onSecondaryContainer = PasslifyColors.PrimarySoftFg,
+    tertiary = PasslifyColors.Info,
+    background = PasslifyColors.Background,
+    onBackground = PasslifyColors.Text,
     surface = PasslifyColors.Surface,
-    onSurface = PasslifyColors.OnDark,
-    surfaceVariant = PasslifyColors.Elevated,
-    onSurfaceVariant = PasslifyColors.Muted,
-    error = PasslifyColors.Denied,
-    onError = PasslifyColors.Black,
-    outline = PasslifyColors.Border,
+    onSurface = PasslifyColors.Text,
+    surfaceVariant = PasslifyColors.Raised,
+    onSurfaceVariant = PasslifyColors.Text3,
+    surfaceContainerLowest = PasslifyColors.Background,
+    surfaceContainerLow = PasslifyColors.BackgroundSubtle,
+    surfaceContainer = PasslifyColors.Surface,
+    surfaceContainerHigh = PasslifyColors.Raised,
+    surfaceContainerHighest = PasslifyColors.Hover,
+    error = PasslifyColors.Danger,
+    onError = PasslifyColors.Background,
+    outline = PasslifyColors.BorderStrong,
+    outlineVariant = PasslifyColors.Border,
+    scrim = PasslifyColors.Background,
 )
 
-/** `--radius: 0.85rem` from the shared tokens ≈ 14dp. */
-private val PasslifyShapes = Shapes(
+/** `--r-sm` 6 · `--r-md` 10 · `--r-lg` 14 · `--r-xl` 20 · `--r-2xl` 28. */
+val PasslifyShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
-
-/**
- * System typeface on purpose. The storefront's display font is a marketing typeface; it has
- * no business on a utility screen read at a glance, and shipping a font file for five screens
- * is waste.
- */
-private val PasslifyTypography = Typography().run {
-    copy(
-        displayMedium = displayMedium.copy(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 40.sp),
-        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 28.sp),
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 24.sp),
-        bodyLarge = bodyLarge.copy(fontSize = 16.sp),
-        labelMedium = labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 13.sp),
-    )
-}
-
-/** Counts update live; tabular figures stop them jittering as digits change width. */
-val TabularNumbers: TextStyle = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 20.sp)

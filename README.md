@@ -5,12 +5,13 @@ in under a second — **including when the venue has no internet**.
 
 Part of [Passlify](../passlify-spec/README.md); one of five side-by-side repos under `~/repo/passlify/`.
 
-> **Status: P0 scaffold complete, never compiled.** All five screens, the scan pipeline, the
-> dark Passlify theme, CameraX + ML Kit decoding and the offline roster are written. **No
-> backend yet** — it runs against an in-memory demo manifest and a demo event code.
+> **Status: GATE-T1 scaffold, built and running on an emulator.** All screens, the scan
+> pipeline, the Orchid-on-navy Passlify theme, CameraX + ML Kit decoding, the offline roster, the
+> scan log and the sync/conflict view are in. **No backend yet** — it runs against an in-memory
+> demo night (`demo/`). Built ≠ verified against `passlify-core-service`: nothing here has talked
+> to a real server.
 >
-> `:domain` and `:api` are verified: **102 unit tests, 0 failures.** `:app` has **never been
-> compiled** — see [First sync](#first-sync-read-this) before you open it.
+> `./gradlew lint test assembleDebug` is green: **118 unit tests** (112 domain/api, 6 demo-data).
 
 ## What it does
 
@@ -66,33 +67,37 @@ provisional, `#FF6B6E` denied). The scanner runs full-screen for hours at a nigh
 light theme to build or test. Tokens and component specs:
 [`DESIGN_SYSTEM.md`](../passlify-spec/projects/passlify-gate-app/DESIGN_SYSTEM.md).
 
-## First sync (read this)
+## Building
 
-**`:app` has never been compiled.** It was authored on a machine with no Android SDK, no
-Android Studio, and only JDK 25 (too new for AGP), so the Android module is careful,
-reviewed, statically-checked code that no compiler has ever seen.
+**`:app` compiles and runs** (first built 2026-12-10, on an arm64 Mac with no Android Studio).
+It has been run on an emulator against the in-memory demo — **not** against a running backend.
 
-What *has* been verified: `:domain` and `:api` compile and pass 102 tests; every `R.string`
-and colour reference resolves; every cross-module import exists; braces balance. What that
-misses is most of what a compiler catches.
+What the first sync needed: drop the `kotlin-android` plugin (AGP 9 has built-in Kotlin),
+foojay-resolver 1.0.0 (0.8 breaks on Gradle 9), and compileSdk **37.2** (AndroidX core 1.19 /
+Compose 1.12 require 37+).
 
-**Expect the first sync to complain.** The likeliest places, roughly in order:
+### Toolchain without Android Studio
 
-| Risk | Why |
-|------|-----|
-| **AGP 9 DSL** in `app/build.gradle.kts` | AGP 9.4.0 is newer than the author's knowledge; block names and defaults may have moved |
-| **Compose API drift** | Compose BOM 2026.09 — some symbols get relocated between releases (`LocalLifecycleOwner` already had to move once) |
-| **CameraX binding** in `platform/camera/` | `bindToLifecycle` + the `ListenableFuture` bridge are unverified against 1.6.2 |
-| **Hilt graph** in `di/AppModule.kt` | Binding errors only appear at KSP time |
-| **Material icon names** | A handful are guessed from memory; wrong ones fail as unresolved references |
+```bash
+# SDK lives in ~/Library/Android/sdk (cmdline-tools in cmdline-tools/latest)
+export ANDROID_HOME=~/Library/Android/sdk
+$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+  "platform-tools" "platforms;android-37.2" "build-tools;37.0.0" \
+  "emulator" "system-images;android-36;google_apis;arm64-v8a"
+```
 
-None of this is subtle — it will be a list of unresolved references and DSL errors, not
-mysterious runtime behaviour. Paste the sync output back and it clears in one pass.
+Gradle runs on whatever JDK is on `PATH` (JDK 25 works); the `jvmToolchain(17)` compile JDK is
+provisioned by foojay. `local.properties` (gitignored) needs `sdk.dir=…/Library/Android/sdk`.
 
-## Getting started
+### Running it on the emulator
 
-Open the project in **Android Studio** (it brings its own JDK, Gradle and SDK) and let it sync.
-From the command line you need `ANDROID_HOME` pointing at an SDK with platform 36:
+```bash
+$ANDROID_HOME/emulator/emulator -avd Passlify_Gate &        # Pixel 8, API 36, arm64
+./gradlew :app:installDebug
+$ANDROID_HOME/platform-tools/adb shell am start -n com.passlify.gate.debug/com.passlify.gate.MainActivity
+```
+
+From the command line:
 
 ```bash
 ./gradlew :domain:test :api:test   # pure-JVM — no Android SDK needed
@@ -110,31 +115,41 @@ truncated download fails loudly instead of running.
 
 ### Trying it without a backend
 
-Nothing is wired to `passlify-core-service` yet, but the whole flow walks end to end on a
-debug build:
+Nothing is wired to `passlify-core-service` yet, but a debug build walks the whole flow against a
+believable night at the door: **Neon noć — Mira Vale live**, Hala Ciklon, 1,500 capacity, 1,284
+already in across Early bird / Regular / VIP / Afterparty, three gates, Serbian names, and a scan
+log on this phone that hits every verdict and deny reason. The phone is **offline** with seven
+admissions queued; flip it online from the scanner's **Demo** panel and they sync — one comes back
+as a conflict, because Glavni ulaz B let the same person in a minute earlier.
 
-1. **Enter event code** — tap *Use the demo code* (or type `7HQZ3K9M2XR4TB8VNW6PDJ0YAC`; try
-   it lowercase, with dashes, or with `O` for zero — all of those resolve, by design).
-2. **Name the door** — "Main", or any of the suggestion chips.
-3. **Scan.** Point the camera at *any* QR code — a wifi code, a poster — and you get the
-   genuine red **"Not a ticket"** path. The numbered debug buttons feed five demo tickets
-   (valid, already-used, voided) through the real pipeline for green/amber/red.
-4. **Roster** — the people icon in the status bar. Per-tier `admitted/total` chips, search
-   (try `petrovic` without the diacritic), and a not-arrived filter.
-5. **Close event** — the exit icon. Confirms, wipes the local data, returns to the code screen.
-   You stay signed in.
+1. **Sign in** — the demo signs in as a fixed operator.
+2. **Enter event code** — *Use the demo event code* (`01M8Y4XFQ9B1QT9HCZ0YJJF9MY`; lowercase,
+   dashes and `O`-for-zero all resolve, by design).
+3. **Name the door** — one tap on a registered gate.
+4. **Scan** — any real QR code gives the genuine red **Not a ticket**. The **Demo** panel feeds
+   valid / VIP / already-used / refunded / wrong-event / not-valid-yet / unknown / forged tickets
+   through the real pipeline, online or offline.
+5. **Roster** (people icon) — all / in / not in, per tier, diacritic-blind search (`petrovic`).
+6. **Activity** (clock icon) — this phone's scans, the sync queue, and conflicts.
+7. **Close event** (exit icon) — blocked while scans are unsynced; otherwise wipes and returns to
+   the code screen. You stay signed in.
 
-Scan the same demo ticket twice and the second is refused `ALREADY_USED` with the time and
-gate it first came through — the local manifest recorded the admission. That is the offline
-double-entry guard, working today.
+The launch hook in `demo/DemoDirector.kt` jumps straight to any screen or verdict (that is how the
+screenshots are taken):
 
-The only code that is *stubbed* is the network: `EventResolver` recognises one demo code
-instead of calling `GET /events/by-code/{code}` (DEP-032). Everything else — decoding,
-resolution, recording, the roster — is the real implementation.
+```bash
+adb shell am start -n com.passlify.gate.debug/com.passlify.gate.MainActivity \
+  --es demo_screen scanner --es demo_verdict used --ez demo_online false
+# demo_screen:  signin code setup scanner roster activity sync close
+# demo_verdict: allowed provisional used void wrong_event forged unknown not_yet not_a_ticket cant_verify failed
+# demo_roster:  all in out   demo_tier: "Early bird" | Regular | VIP | Afterparty   demo_panel: true
+```
 
-**The demo classes are deleted, not grown.** `DemoTicketManifest` and `DemoEventResolver` sit
-behind the same `TicketManifest` / `ScanRecorder` / `EventResolver` interfaces the real
-implementations will use, so P0c and P2 each swap one Hilt binding and change nothing above it.
+**Everything under `demo/` is deleted, not grown.** Each demo class sits behind the interface the
+real implementation uses (`TicketManifest`/`ScanRecorder`, `ScanJournal`/`SyncEngine`,
+`ScanServer`, `EventResolver`, `Authenticator`, `Connectivity`), bound in `di/AppModule.kt`, and
+release builds get `DemoControls.None`. Decoding, admission control, local resolution, the
+record-before-green ordering, the online-wins fallback and the roster are the real code.
 
 ## Module layout
 
@@ -146,7 +161,7 @@ implementations will use, so P0c and P2 each swap one Hilt binding and change no
 :app      Compose UI, CameraX + ML Kit, Hilt, session state, platform services.
 ```
 
-Two of the three modules are pure JVM, which is deliberate: **all 102 tests run without an
+Two of the three modules are pure JVM, which is deliberate: **all 112 domain/api tests run without an
 emulator**, in seconds.
 
 ### Keeping up with the backend contract

@@ -1,8 +1,13 @@
 package com.passlify.gate.ui.event
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,16 +16,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DoorFront
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,20 +42,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
 import com.passlify.gate.R
 import com.passlify.gate.domain.GateEvent
+import com.passlify.gate.domain.Roster
+import com.passlify.gate.domain.RosterView
+import com.passlify.gate.domain.TicketManifest
+import com.passlify.gate.ui.clock
+import com.passlify.gate.ui.components.PasslifyMark
+import com.passlify.gate.ui.components.PrimaryButton
+import com.passlify.gate.ui.components.grouped
+import com.passlify.gate.ui.day
+import com.passlify.gate.ui.theme.Mono
+import com.passlify.gate.ui.theme.Numbers
 import com.passlify.gate.ui.theme.PasslifyColors
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 
 /**
  * Confirm the event, name the door, start scanning.
  *
- * The event card exists so an operator catches a mistyped code **here** rather than by
- * refusing forty people at the door with `WRONG_EVENT`.
+ * The event card exists so an operator catches a mistyped code **here** rather than by refusing
+ * forty people at the door with `WRONG_EVENT`. It is the one brand moment after sign-in.
  */
 @Composable
 fun GateSetupScreen(
@@ -52,123 +81,151 @@ fun GateSetupScreen(
     onStart: (gate: String?) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    viewModel: GateSetupViewModel = hiltViewModel(),
 ) {
     var gate by remember { mutableStateOf(initialGate.orEmpty()) }
+    val roster = remember { viewModel.roster() }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PasslifyColors.Black)
-            .safeDrawingPadding()
-            .imePadding()
-            .padding(20.dp),
+        modifier.fillMaxSize().background(PasslifyColors.Background).safeDrawingPadding().imePadding()
+            .padding(horizontal = 20.dp),
     ) {
-        Spacer(Modifier.height(8.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(12.dp))
+            EventHero(event)
+            Spacer(Modifier.height(12.dp))
+            Stats(event, roster)
+            Spacer(Modifier.height(12.dp))
+            OfflineReady(event.ticketsIssued ?: roster.total)
+            Spacer(Modifier.height(26.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = PasslifyColors.Surface),
-        ) {
-            Column(Modifier.padding(20.dp)) {
-                Text(
-                    text = event.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = PasslifyColors.OnDark,
-                )
-                Spacer(Modifier.height(8.dp))
-
-                val meta = listOfNotNull(
-                    event.startsAt?.let {
-                        DATE_FORMAT.withZone(ZoneId.systemDefault()).format(it)
-                    },
-                    listOfNotNull(event.venueName, event.city).joinToString(", ").takeIf { it.isNotEmpty() },
-                    event.ticketsIssued?.let { stringResource(R.string.gate_setup_tickets, it) },
-                ).joinToString("  ·  ")
-
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = PasslifyColors.Muted,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = event.code.formatted(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = PasslifyColors.Violet,
-                )
-            }
+            Text(stringResource(R.string.gate_setup_label), style = MaterialTheme.typography.headlineSmall, color = PasslifyColors.Text)
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.gate_setup_label_why), style = MaterialTheme.typography.bodyMedium, color = PasslifyColors.Text3)
+            Spacer(Modifier.height(14.dp))
+            GateChoices(event.gates.ifEmpty { listOf("Main", "North", "South", "VIP") }, gate) { gate = it }
+            Spacer(Modifier.height(12.dp))
+            GateField(gate, { gate = it.take(MAX_GATE_LENGTH) }) { onStart(gate) }
+            Spacer(Modifier.height(16.dp))
         }
 
-        Spacer(Modifier.height(28.dp))
+        PrimaryButton(stringResource(R.string.gate_setup_start), { onStart(gate) }, icon = Icons.Rounded.QrCodeScanner)
+        TextButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text(stringResource(R.string.gate_setup_wrong_event), color = PasslifyColors.Text3, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
 
-        Text(
-            text = stringResource(R.string.gate_setup_label),
-            style = MaterialTheme.typography.titleLarge,
-            color = PasslifyColors.OnDark,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.gate_setup_label_why),
-            style = MaterialTheme.typography.bodyLarge,
-            color = PasslifyColors.Muted,
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        OutlinedTextField(
-            value = gate,
-            onValueChange = { gate = it.take(MAX_GATE_LENGTH) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text(stringResource(R.string.gate_setup_placeholder)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { onStart(gate) }),
-        )
-
+@Composable
+private fun EventHero(event: GateEvent) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(PasslifyColors.BrandGradient).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PasslifyMark(height = 16.dp, white = true)
+            Spacer(Modifier.weight(1f))
+            Text(event.code.formatted(), style = Mono, fontSize = 11.sp, color = Color.White.copy(alpha = 0.8f))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(event.name, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(12.dp))
-
-        // Typing a door name one-handed is tedious; most venues use the same handful.
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(SUGGESTED_GATES.size) { i ->
-                val suggestion = SUGGESTED_GATES[i]
-                FilterChip(
-                    selected = gate.equals(suggestion, ignoreCase = true),
-                    onClick = { gate = suggestion },
-                    label = { Text(suggestion) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = PasslifyColors.Elevated,
-                        labelColor = PasslifyColors.OnDark,
-                        selectedContainerColor = PasslifyColors.Violet,
-                        selectedLabelColor = PasslifyColors.Black,
-                    ),
-                )
-            }
+        event.startsAt?.let {
+            HeroLine(Icons.Rounded.CalendarMonth, "${it.day()} · ${it.clock()}${event.endsAt?.let { e -> "–${e.clock()}" } ?: ""}")
         }
+        val place = listOfNotNull(event.venueName, event.city).joinToString(", ")
+        if (place.isNotEmpty()) HeroLine(Icons.Rounded.Place, place)
+    }
+}
 
-        Spacer(Modifier.weight(1f))
+@Composable
+private fun HeroLine(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f))
+    }
+}
 
-        Button(
-            onClick = { onStart(gate) },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-        ) {
-            Text(stringResource(R.string.gate_setup_start))
+@Composable
+private fun Stats(event: GateEvent, roster: RosterView) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Stat(stringResource(R.string.gate_setup_tickets), (event.ticketsIssued ?: roster.total).grouped(), Modifier.weight(1f))
+        Stat(stringResource(R.string.gate_setup_in), roster.totalAdmitted.grouped(), Modifier.weight(1f))
+        Stat(stringResource(R.string.gate_setup_tiers), roster.tiers.size.toString(), Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(PasslifyColors.Surface)
+        .border(1.dp, PasslifyColors.Border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(value, style = Numbers, fontSize = 22.sp, color = PasslifyColors.Text)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = PasslifyColors.Text3)
+    }
+}
+
+@Composable
+private fun OfflineReady(tickets: Int) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PasslifyColors.SuccessSoft)
+            .border(1.dp, PasslifyColors.Success.copy(alpha = 0.3f), RoundedCornerShape(14.dp)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.CloudDone, null, tint = PasslifyColors.Success, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(stringResource(R.string.gate_setup_offline_title), style = MaterialTheme.typography.titleSmall, color = PasslifyColors.Text)
+            Text(stringResource(R.string.gate_setup_offline_body, tickets.grouped()), style = MaterialTheme.typography.bodySmall,
+                color = PasslifyColors.Text2)
         }
+    }
+}
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onClose) {
-                Text(
-                    text = stringResource(R.string.gate_setup_wrong_event),
-                    color = PasslifyColors.Muted,
-                )
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GateChoices(gates: List<String>, selected: String, onSelect: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        gates.forEach { g ->
+            val on = g.equals(selected, ignoreCase = true)
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp))
+                    .background(if (on) PasslifyColors.PrimarySoft else PasslifyColors.Surface)
+                    .border(if (on) 1.5.dp else 1.dp, if (on) PasslifyColors.Primary else PasslifyColors.Border, RoundedCornerShape(12.dp))
+                    .clickable { onSelect(g) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.DoorFront, null, tint = if (on) PasslifyColors.Primary else PasslifyColors.Text3,
+                    modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(g, style = MaterialTheme.typography.labelLarge, color = if (on) PasslifyColors.PrimarySoftFg else PasslifyColors.Text)
             }
         }
     }
 }
 
+@Composable
+private fun GateField(value: String, onChange: (String) -> Unit, onGo: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(PasslifyColors.Surface)
+            .border(1.dp, PasslifyColors.Border, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) {
+            Text(stringResource(R.string.gate_setup_placeholder), style = MaterialTheme.typography.bodyLarge, color = PasslifyColors.Text4)
+        }
+        BasicTextField(
+            value = value, onValueChange = onChange, singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = PasslifyColors.Text),
+            cursorBrush = SolidColor(PasslifyColors.Primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { onGo() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** Reads the downloaded manifest so the operator sees what they are about to scan against. */
+@HiltViewModel
+class GateSetupViewModel @Inject constructor(private val manifest: TicketManifest) : ViewModel() {
+    fun roster(): RosterView = Roster.build(manifest.all())
+}
+
 private const val MAX_GATE_LENGTH = 80 // matches the backend's ScanRequest constraint
-private val SUGGESTED_GATES = listOf("Main", "North", "South", "VIP", "Staff")
-private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm")

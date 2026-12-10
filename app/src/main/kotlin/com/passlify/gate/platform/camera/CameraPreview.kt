@@ -39,6 +39,8 @@ fun CameraPreview(
     useFrontCamera: Boolean,
     modifier: Modifier = Modifier,
     onTorchAvailability: (Boolean) -> Unit = {},
+    /** False when the device has no usable camera (an emulator started with none, say). */
+    onCameraAvailability: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -54,7 +56,13 @@ fun CameraPreview(
     }
 
     LaunchedEffect(useFrontCamera) {
-        val provider = ProcessCameraProvider.getInstance(context).await(ContextCompat.getMainExecutor(context))
+        val provider = try {
+            ProcessCameraProvider.getInstance(context).await(ContextCompat.getMainExecutor(context))
+        } catch (e: Exception) {
+            Log.e(TAG, "No camera provider", e)
+            onCameraAvailability(false)
+            return@LaunchedEffect
+        }
 
         val preview = Preview.Builder().build().apply { setSurfaceProvider(previewView.surfaceProvider) }
 
@@ -75,9 +83,11 @@ fun CameraPreview(
             provider.unbindAll()
             camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
             onTorchAvailability(camera?.cameraInfo?.hasFlashUnit() == true)
+            onCameraAvailability(true)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to bind camera use cases", e)
             onTorchAvailability(false)
+            onCameraAvailability(false)
         }
     }
 

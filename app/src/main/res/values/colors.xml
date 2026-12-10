@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mirrors ui/theme/Color.kt. Only the handful the platform theme needs live here. -->
+<!-- Mirrors ui/theme/Color.kt (shared/design/ui-v2/tokens.css). Only what the platform theme needs. -->
 <resources>
-    <color name="passlify_black">#FF0E0B16</color>
-    <color name="passlify_violet">#FF8B6BFF</color>
+    <color name="passlify_navy_950">#FF07142E</color>
+    <color name="passlify_primary">#FFD978EC</color>
 </resources>

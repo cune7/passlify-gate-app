@@ -20,6 +20,8 @@ data class GateEvent(
     val venueName: String? = null,
     val city: String? = null,
     val ticketsIssued: Int? = null,
+    /** The event's registered gates (`EventGate`), offered as one-tap choices on gate setup. */
+    val gates: List<String> = emptyList(),
 )
 
 /** Why resolving an event code failed. */

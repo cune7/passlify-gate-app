@@ -2,74 +2,93 @@
 <resources>
     <string name="app_name">Passlify Gate</string>
 
+    <!-- Sign in -->
+    <string name="signin_eyebrow">Door check-in</string>
+    <string name="signin_title">Every ticket, checked in a second.</string>
+    <string name="signin_body">Online or off. Sign in once per shift — switching events keeps you signed in.</string>
+    <string name="signin_button">Sign in with Passlify</string>
+    <string name="signin_demo_note">Demo build · signs in as %1$s</string>
+    <string name="signin_showcase_valid">Valid ticket</string>
+    <string name="signin_showcase_scan">Marko Petrović · VIP · Glavni ulaz A</string>
+    <string name="signin_showcase_checked_in">Checked in</string>
+    <string name="signin_showcase_ticket_kind">Concert · Standing</string>
+    <string name="signin_showcase_meta">Tonight · Hala Ciklon, Beograd</string>
+
     <!-- Scanner -->
-    <string name="scanner_title">Scan tickets</string>
     <string name="scanner_hint">Point the camera at a ticket QR code</string>
+    <string name="scanner_checking">Checking…</string>
     <string name="scanner_torch_on">Turn on torch</string>
     <string name="scanner_torch_off">Turn off torch</string>
     <string name="scanner_flip_camera">Switch camera</string>
-    <string name="scanner_simulate">Simulate a scan (debug)</string>
+    <string name="scanner_last_scan">Last scan</string>
+    <string name="scanner_demo">Demo</string>
+    <string name="scanner_demo_title">Simulate a scan</string>
 
     <!-- Camera permission -->
     <string name="camera_permission_title">Camera access needed</string>
     <string name="camera_permission_body">Passlify Gate reads ticket QR codes with the camera. Nothing is recorded — frames are decoded in memory and never saved.</string>
     <string name="camera_permission_grant">Allow camera</string>
     <string name="camera_permission_denied">Camera access was refused. Enable it in Settings to scan tickets.</string>
-    <string name="camera_permission_settings">Open settings</string>
 
     <!-- Status bar -->
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>
-    <string name="status_degraded">No manifest — online only</string>
+    <string name="status_degraded">No ticket list</string>
     <string name="status_queued">%1$d queued</string>
-    <string name="status_admitted">%1$d in</string>
+    <string name="status_syncing">Syncing…</string>
+    <string name="status_in">in</string>
+    <string name="status_open_roster">Attendee list</string>
+    <string name="status_open_activity">Scans and sync</string>
+    <string name="status_close_event">Close event</string>
 
     <!--
-      Verdict copy. Tells the operator WHAT TO DO — never the name of an enum.
-      "VOID" means nothing at a door; "send them to the box office" does.
+      Verdict copy. The big word is the verdict; the line under it tells the operator WHAT TO DO —
+      never the name of an enum. "VOID" means nothing at a door; "send them to the box office" does.
     -->
+    <string name="verdict_word_allowed">Allowed</string>
+    <string name="verdict_word_provisional">Provisional</string>
+    <string name="verdict_word_denied">Denied</string>
+    <string name="verdict_word_check">Check</string>
+    <string name="verdict_word_retry">Retry</string>
+
     <string name="verdict_allowed">Let them in</string>
-    <string name="verdict_allowed_provisional">Let them in</string>
-    <string name="verdict_provisional_note">Offline — will sync</string>
+    <string name="verdict_allowed_note">Confirmed by the server</string>
+    <string name="verdict_provisional">Let them in</string>
+    <string name="verdict_provisional_note">Offline · admitted from the ticket list, will sync</string>
 
     <string name="deny_already_used">Already scanned</string>
-    <string name="deny_already_used_detail">Admitted %1$s at %2$s</string>
-    <string name="deny_already_used_detail_no_gate">Admitted %1$s</string>
+    <string name="deny_already_used_detail">First scan %1$s at %2$s · %3$s</string>
+    <string name="deny_already_used_detail_no_gate">First scan %1$s · %2$s</string>
     <string name="deny_already_used_detail_unknown">This ticket has already been used</string>
-
     <string name="deny_void">Ticket cancelled</string>
-    <string name="deny_void_detail">Refunded or voided. Send to the box office.</string>
-
+    <string name="deny_void_detail">Refunded or voided. Send them to the box office.</string>
     <string name="deny_wrong_event">Wrong event</string>
     <string name="deny_wrong_event_detail">This ticket is for another event.</string>
-
     <string name="deny_bad_signature">Not a Passlify ticket</string>
     <string name="deny_bad_signature_detail">Forged or damaged code.</string>
-
     <string name="deny_not_found">Unknown ticket</string>
     <string name="deny_not_found_detail">Not issued for this event.</string>
-
     <string name="deny_outside_validity">Not valid now</string>
     <string name="deny_outside_validity_detail">Outside this ticket\'s entry window.</string>
-
     <string name="deny_not_a_ticket">Not a ticket</string>
     <string name="deny_not_a_ticket_detail">That QR code isn\'t a Passlify ticket.</string>
 
-    <string name="verdict_serial">Ticket %1$s</string>
-    <string name="verdict_dismiss">Dismiss</string>
+    <string name="verdict_tap_to_hold">Tap to hold</string>
+    <string name="verdict_held">Held · tap to dismiss</string>
+    <string name="verdict_mode_online">Online</string>
+    <string name="verdict_mode_offline">Offline</string>
 
-    <!-- Degraded / not-yet-built states -->
     <string name="scan_failed_title">Scan didn\'t complete</string>
-    <string name="scan_failed_detail">Nothing was recorded. Scan again.</string>
+    <string name="scan_failed_detail">Nothing was recorded. Scan the ticket again.</string>
     <string name="needs_server_title">Can\'t verify</string>
-    <string name="needs_server_detail">No manifest downloaded and no connection. Nothing can confirm this ticket.</string>
+    <string name="needs_server_detail">Not in the ticket list and no connection — nothing can confirm this ticket. Ask them to wait, or call a supervisor.</string>
 
     <!-- Event code entry -->
     <string name="event_code_title">Open an event</string>
     <string name="event_code_body">Enter the event code you were given.</string>
     <string name="event_code_placeholder">EVENT CODE</string>
     <string name="event_code_open">Open event</string>
-    <string name="event_code_use_demo">Use the demo code</string>
+    <string name="event_code_use_demo">Use the demo event code</string>
     <string name="event_code_hint_length">%1$d characters</string>
     <string name="event_code_hint_remaining">%1$d more to go</string>
     <string name="event_code_hint_too_long">%1$d too many</string>
@@ -78,36 +97,79 @@
     <string name="event_code_error_unauthorized">Your session expired. Sign in again.</string>
     <string name="event_code_error_offline">No connection. Opening an event needs one.</string>
     <string name="event_code_error_unexpected">Something went wrong. Try again.</string>
+    <string name="event_code_where">It\'s on the door brief from the organizer, or in the event\'s admin under Check-in.</string>
 
     <!-- Gate setup -->
-    <string name="gate_setup_tickets">%1$d tickets</string>
+    <string name="gate_setup_tickets">Tickets</string>
+    <string name="gate_setup_tiers">Ticket types</string>
+    <string name="gate_setup_in">Already in</string>
+    <string name="gate_setup_offline_title">Ready for offline</string>
+    <string name="gate_setup_offline_body">%1$s tickets downloaded. Scanning keeps working if the connection drops.</string>
     <string name="gate_setup_label">Which door?</string>
     <string name="gate_setup_label_why">Recorded with every scan, so you can tell later where someone came in.</string>
-    <string name="gate_setup_placeholder">Main</string>
+    <string name="gate_setup_placeholder">Or type a door name</string>
     <string name="gate_setup_start">Start scanning</string>
     <string name="gate_setup_wrong_event">Wrong event? Go back</string>
 
     <!-- Roster -->
     <string name="roster_title">Attendees</string>
-    <string name="roster_admitted">%1$d of %2$d in</string>
     <string name="roster_back">Back to scanning</string>
-    <string name="roster_search_placeholder">Search name or ticket</string>
+    <string name="roster_search_placeholder">Search name or ticket number</string>
     <string name="roster_filter_all">All</string>
-    <string name="roster_filter_not_arrived">Not arrived</string>
-    <string name="roster_arrived">Arrived</string>
-    <string name="roster_not_arrived">Not arrived yet</string>
+    <string name="roster_filter_in">In</string>
+    <string name="roster_filter_not_in">Not in</string>
+    <string name="roster_checked_in">checked in</string>
+    <string name="roster_not_arrived_count">%1$s not arrived yet</string>
+    <string name="roster_all_tiers">All tiers</string>
+    <string name="roster_not_arrived">Not arrived</string>
     <string name="roster_no_name">No name on ticket</string>
     <string name="roster_empty">No tickets downloaded for this event yet.</string>
     <string name="roster_empty_filtered">Nobody matches that.</string>
+    <string name="roster_showing">%1$s people</string>
+    <string name="roster_private">On this phone only · deleted when the event closes</string>
 
-    <!-- Status bar -->
-    <string name="status_in">in</string>
-    <string name="status_open_roster">Attendee list</string>
-    <string name="status_close_event">Close event</string>
+    <!-- Activity: scans + sync -->
+    <string name="activity_title">Activity</string>
+    <string name="activity_tab_scans">Scans</string>
+    <string name="activity_tab_sync">Sync</string>
+    <string name="activity_filter_all">All</string>
+    <string name="activity_filter_admitted">Admitted</string>
+    <string name="activity_filter_refused">Refused</string>
+    <string name="activity_filter_problems">Problems</string>
+    <string name="activity_this_device">This phone · %1$s</string>
+    <string name="activity_empty">No scans yet.</string>
+    <string name="activity_pending">Waiting to sync</string>
+    <string name="activity_synced">Synced</string>
+    <string name="activity_conflict">Conflict</string>
+    <string name="activity_cant_verify_detail">Offline, and not in the ticket list</string>
+
+    <string name="sync_online_title">Connected</string>
+    <string name="sync_offline_title">No connection</string>
+    <string name="sync_pending">%1$d scans waiting to sync</string>
+    <string name="sync_none_pending">Everything is synced</string>
+    <string name="sync_last">Last synced %1$s</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_syncing">Syncing…</string>
+    <string name="sync_offline_hint">Scans keep working offline. They\'ll upload by themselves when the connection is back.</string>
+    <string name="sync_queue_title">Queue</string>
+    <string name="sync_conflicts_title">Conflicts</string>
+    <string name="sync_conflicts_summary">%1$d tickets were admitted twice while offline.</string>
+    <string name="sync_conflicts_summary_one">1 ticket was admitted twice while offline.</string>
+    <string name="sync_conflicts_body">Two doors couldn\'t see each other. The first scan counts; the later one is recorded as already used. The organizer sees these too.</string>
+    <string name="sync_conflict_this_phone">This phone</string>
+    <string name="sync_conflict_first">First scan · counts</string>
+    <string name="sync_conflict_none">No conflicts.</string>
 
     <!-- Close event -->
     <string name="close_event_title">Close this event?</string>
     <string name="close_event_body">The attendee list and ticket data for this event will be deleted from this phone. You stay signed in.</string>
     <string name="close_event_confirm">Close and delete</string>
     <string name="close_event_cancel">Keep scanning</string>
+    <string name="close_event_blocked">%1$d scans haven\'t synced</string>
+    <string name="close_event_blocked_body">They are the only record that these people got in. Sync them before closing.</string>
+    <string name="close_event_sync">Sync now</string>
+    <string name="close_event_go_online">Reconnect to sync</string>
+    <string name="close_event_discard">Discard %1$d scans and close…</string>
+    <string name="close_event_discard_confirm">Discard and delete</string>
+    <string name="close_event_discard_body">%1$d admissions will be lost for good. Only do this if this phone will never get a connection again.</string>
 </resources>
