@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -9,7 +8,13 @@ plugins {
 
 android {
     namespace = "com.passlify.gate"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    // AndroidX (core 1.19, Compose 1.12, lifecycle 2.11) requires API 37+. 37.2 is the
+    // current stable platform; AGP 9 spells minor API levels with this block.
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "com.passlify.gate"

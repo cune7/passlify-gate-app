@@ -2,9 +2,10 @@
 #
 # Checked against the live repositories on 2026-09-16 and pinned to the newest **stable**
 # releases (no alphas: AGP 9.5.0-alpha05 and CameraX 1.7.0-alpha03 exist, and are not used).
-# `./gradlew :domain:test` has been run green against these; the :app module has NOT been
-# built — no Android SDK on the authoring machine. Expect a first Android Studio sync to
-# have opinions.
+# First full build 2026-12-10 (SDK cmdline-tools, platform 37.2, Gradle 9.7.1 on JDK 25 with
+# a foojay-provisioned JDK 17 toolchain): `./gradlew :app:assembleDebug` green. What the first
+# sync needed: drop `kotlin-android` (AGP 9 has built-in Kotlin), foojay 1.0.0 (0.8 breaks on
+# Gradle 9), compileSdk 37.2 (AndroidX now requires 37+).
 
 [versions]
 agp = "9.4.0"
@@ -34,7 +35,8 @@ espresso = "3.7.0"
 # Keystore + notification APIs this app relies on (Q-012).
 minSdk = "26"
 targetSdk = "36"
-compileSdk = "36"
+compileSdk = "37"
+compileSdkMinor = "2"
 
 [libraries]
 # --- Compose ---
