@@ -56,12 +56,17 @@ data class ManifestEntry(
     val validUntil: Instant? = null,
     /** Set by the server when this ticket was already used before we downloaded. */
     val serverUsedAt: Instant? = null,
+    /** The door that server-side admission happened at (the manifest's `firstUsedGate`, DEP-030). */
+    val serverUsedGate: String? = null,
     /** Set by *this device* when it admitted the holder. */
     val localUsedAt: Instant? = null,
     val localUsedGate: String? = null,
 ) {
     /** The moment this ticket was admitted, from whichever source knows. */
     val usedAt: Instant? get() = serverUsedAt ?: localUsedAt
+
+    /** The door that goes with [usedAt] — from the same source, so time and gate never disagree. */
+    val usedGate: String? get() = if (serverUsedAt != null) serverUsedGate else localUsedGate
 
     val isUsed: Boolean get() = status == TicketStatus.USED || usedAt != null
 }

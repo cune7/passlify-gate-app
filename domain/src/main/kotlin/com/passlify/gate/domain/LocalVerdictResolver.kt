@@ -17,6 +17,22 @@ class LocalVerdictResolver(
     private val manifest: TicketManifest,
 ) {
 
+    /**
+     * **Online** scans: only the two checks the token alone settles. Everything past them —
+     * void, used, validity, membership — is the server's call, because online wins. The
+     * manifest is consulted only if the server turns out to be unreachable.
+     */
+    fun preCheck(scanned: String?, activeEventId: String): LocalDecision {
+        val token = decoder.decode(scanned)
+            ?: return LocalDecision.Decided(Verdict.Denied(DenyReason.NOT_A_TICKET))
+
+        if (!token.eventId.equals(activeEventId, ignoreCase = true)) {
+            val identity = ScannedTicket(ticketId = token.ticketId, serialSuffix = token.serialSuffix)
+            return LocalDecision.Decided(Verdict.Denied(DenyReason.WRONG_EVENT, identity))
+        }
+        return LocalDecision.NeedsServer(token)
+    }
+
     fun resolve(
         scanned: String?,
         activeEventId: String,
@@ -54,7 +70,7 @@ class LocalVerdictResolver(
                 entry.isUsed ->
                     Verdict.Denied(
                         DenyReason.ALREADY_USED,
-                        ticket.copy(firstUsedAt = entry.usedAt, firstGate = entry.localUsedGate),
+                        ticket.copy(firstUsedAt = entry.usedAt, firstGate = entry.usedGate),
                     )
 
                 isOutsideValidity(entry, now, eventValidFrom, eventValidUntil) ->

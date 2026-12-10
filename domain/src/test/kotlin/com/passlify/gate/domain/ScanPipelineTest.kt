@@ -164,6 +164,78 @@ class ScanPipelineTest {
             .reason shouldBe DenyReason.NOT_A_TICKET
     }
 
+    // --- online: the server decides, the manifest is only the fallback ---------------------
+
+    @Test
+    fun `online, a valid ticket goes to the server and nothing is recorded locally`() {
+        // Online wins. Recording here would queue an admission the server may yet refuse.
+        val recorder = SpyRecorder()
+        val (p, _) = pipeline(recorder, TokenFixtures.TICKET_ID to entry())
+
+        p.submit(TokenFixtures.token(), TokenFixtures.EVENT_ID, "North", online = true)
+            .shouldBeInstanceOf<ScanOutcome.NeedsServer>()
+            .token.ticketId shouldBe TokenFixtures.TICKET_ID
+
+        recorder.calls.size shouldBe 0
+    }
+
+    @Test
+    fun `online, a void ticket in the manifest still goes to the server — it may have been reinstated`() {
+        val (p, _) = pipeline(SpyRecorder(), TokenFixtures.TICKET_ID to entry(status = TicketStatus.VOID))
+
+        p.submit(TokenFixtures.token(), TokenFixtures.EVENT_ID, online = true)
+            .shouldBeInstanceOf<ScanOutcome.NeedsServer>()
+    }
+
+    @Test
+    fun `online, not-a-ticket and wrong-event are still answered locally, in milliseconds`() {
+        val (p, _) = pipeline()
+
+        p.submit("WIFI:S:HalaCiklon;T:WPA;;", TokenFixtures.EVENT_ID, online = true)
+            .shouldBeInstanceOf<ScanOutcome.Decided>()
+            .verdict.shouldBeInstanceOf<Verdict.Denied>()
+            .reason shouldBe DenyReason.NOT_A_TICKET
+
+        monotonic.ms += ScanGate.DEDUP_WINDOW_MS
+        p.submit(TokenFixtures.token(), "00000000-0000-4000-8000-00000000dead", online = true)
+            .shouldBeInstanceOf<ScanOutcome.Decided>()
+            .verdict.shouldBeInstanceOf<Verdict.Denied>()
+            .reason shouldBe DenyReason.WRONG_EVENT
+    }
+
+    @Test
+    fun `server unreachable — the offline fallback admits provisionally and records first`() {
+        val recorder = SpyRecorder()
+        val (p, _) = pipeline(recorder, TokenFixtures.TICKET_ID to entry())
+
+        val token = p.submit(TokenFixtures.token(), TokenFixtures.EVENT_ID, "North", online = true)
+            .shouldBeInstanceOf<ScanOutcome.NeedsServer>().token
+
+        p.decideOffline(token, TokenFixtures.EVENT_ID, "North")
+            .shouldBeInstanceOf<ScanOutcome.Decided>()
+            .verdict.shouldBeInstanceOf<Verdict.AllowedProvisional>()
+
+        recorder.calls shouldBe listOf(Triple(TokenFixtures.TICKET_ID, "North", now))
+    }
+
+    @Test
+    fun `the offline fallback never shows green when the record fails`() {
+        val (p, _) = pipeline(SpyRecorder(failWith = IllegalStateException("disk full")), TokenFixtures.TICKET_ID to entry())
+        val token = p.submit(TokenFixtures.token(), TokenFixtures.EVENT_ID, online = true)
+            .shouldBeInstanceOf<ScanOutcome.NeedsServer>().token
+
+        p.decideOffline(token, TokenFixtures.EVENT_ID).shouldBeInstanceOf<ScanOutcome.Failed>()
+    }
+
+    @Test
+    fun `the offline fallback for a ticket the manifest does not know is still can't-verify`() {
+        val (p, _) = pipeline() // empty manifest
+        val token = p.submit(TokenFixtures.token(), TokenFixtures.EVENT_ID, online = true)
+            .shouldBeInstanceOf<ScanOutcome.NeedsServer>().token
+
+        p.decideOffline(token, TokenFixtures.EVENT_ID).shouldBeInstanceOf<ScanOutcome.NeedsServer>()
+    }
+
     @Test
     fun `re-scanning a ticket this device just admitted is refused`() {
         // End-to-end through the pipeline: the recorder updated the manifest, so the second

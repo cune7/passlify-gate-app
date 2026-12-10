@@ -16,4 +16,11 @@ import java.time.Instant
  */
 fun interface ScanRecorder {
     fun recordAdmission(ticketId: String, gate: String?, at: Instant)
+
+    /**
+     * The **server** confirmed this admission (an online `ALLOWED`). Nothing to queue — the
+     * server already holds it — but the local manifest must learn it, or a later offline scan
+     * of the same badge would admit it again. Default no-op for recorders with no manifest.
+     */
+    fun recordConfirmed(ticketId: String, gate: String?, at: Instant) {}
 }

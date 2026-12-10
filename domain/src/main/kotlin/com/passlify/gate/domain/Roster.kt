@@ -34,6 +34,7 @@ object Roster {
             .asSequence()
             .filter { query.ticketTypeId == null || it.ticketTypeId == query.ticketTypeId }
             .filter { !query.onlyNotArrived || !it.isUsed }
+            .filter { !query.onlyArrived || it.isUsed }
             .filter { matches(it, query.search) }
             .map { entry ->
                 RosterRow(
@@ -42,7 +43,7 @@ object Roster {
                     tierName = entry.ticketTypeName,
                     serialSuffix = entry.serialSuffix,
                     admittedAt = entry.usedAt,
-                    gate = entry.localUsedGate,
+                    gate = entry.usedGate,
                 )
             }
             // Alphabetical, because the roster is used to FIND a specific person. "Who just
@@ -88,6 +89,8 @@ data class RosterQuery(
     val search: String? = null,
     val ticketTypeId: String? = null,
     val onlyNotArrived: Boolean = false,
+    /** "Who's in" — the complement of [onlyNotArrived]. Setting both yields nobody, honestly. */
+    val onlyArrived: Boolean = false,
 )
 
 data class RosterView(

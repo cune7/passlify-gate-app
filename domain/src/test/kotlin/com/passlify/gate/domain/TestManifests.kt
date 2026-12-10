@@ -32,6 +32,7 @@ fun manifestEntry(
     validFrom: Instant? = null,
     validUntil: Instant? = null,
     serverUsedAt: Instant? = null,
+    serverUsedGate: String? = null,
     localUsedAt: Instant? = null,
     localUsedGate: String? = null,
 ) = ManifestEntry(
@@ -44,6 +45,7 @@ fun manifestEntry(
     validFrom = validFrom,
     validUntil = validUntil,
     serverUsedAt = serverUsedAt,
+    serverUsedGate = serverUsedGate,
     localUsedAt = localUsedAt,
     localUsedGate = localUsedGate,
 )

@@ -32,18 +32,53 @@ class ScanPipeline(
         gateLabel: String? = null,
         eventValidFrom: Instant? = null,
         eventValidUntil: Instant? = null,
+        /**
+         * The device believes it can reach the server. Then only the token-only checks
+         * (not a ticket, wrong event) are answered here and everything else comes back as
+         * [ScanOutcome.NeedsServer] — **online wins**. Nothing is recorded on that path; if the
+         * server turns out to be unreachable the caller falls back with [decideOffline].
+         */
+        online: Boolean = false,
     ): ScanOutcome {
         val admission = gate.offer(scanned)
         if (admission !is ScanGate.Admission.Accepted) return ScanOutcome.Ignored(admission)
 
         return try {
-            resolve(scanned, eventId, gateLabel, eventValidFrom, eventValidUntil)
+            if (online) {
+                when (val decision = resolver.preCheck(scanned, eventId)) {
+                    is LocalDecision.Decided -> ScanOutcome.Decided(decision.verdict)
+                    is LocalDecision.NeedsServer -> ScanOutcome.NeedsServer(decision.token)
+                }
+            } else {
+                resolve(scanned, eventId, gateLabel, eventValidFrom, eventValidUntil)
+            }
         } catch (e: Exception) {
             // Never surface a half-finished scan as a verdict — in either direction.
             ScanOutcome.Failed(e)
         } finally {
             gate.release()
         }
+    }
+
+    /**
+     * The server could not be reached for a scan [submit] handed to it: decide it from the
+     * manifest after all. The same record-before-green rule applies — an offline admit is
+     * recorded before it is returned, and a failed record is [ScanOutcome.Failed], never green.
+     *
+     * Takes no [ScanGate] slot: the scan was already admitted by the [submit] that produced
+     * the token. A token the manifest doesn't know still comes back as
+     * [ScanOutcome.NeedsServer] — "can't verify" — rather than as an invented answer.
+     */
+    fun decideOffline(
+        token: QrToken,
+        eventId: String,
+        gateLabel: String? = null,
+        eventValidFrom: Instant? = null,
+        eventValidUntil: Instant? = null,
+    ): ScanOutcome = try {
+        resolve(token.raw, eventId, gateLabel, eventValidFrom, eventValidUntil)
+    } catch (e: Exception) {
+        ScanOutcome.Failed(e)
     }
 
     private fun resolve(

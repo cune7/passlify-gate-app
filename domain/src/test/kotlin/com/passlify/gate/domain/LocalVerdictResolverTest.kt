@@ -18,6 +18,7 @@ class LocalVerdictResolverTest {
         validFrom: Instant? = null,
         validUntil: Instant? = null,
         serverUsedAt: Instant? = null,
+        serverUsedGate: String? = null,
         localUsedAt: Instant? = null,
         localUsedGate: String? = null,
     ) = manifestEntry(
@@ -26,6 +27,7 @@ class LocalVerdictResolverTest {
         validFrom = validFrom,
         validUntil = validUntil,
         serverUsedAt = serverUsedAt,
+        serverUsedGate = serverUsedGate,
         localUsedAt = localUsedAt,
         localUsedGate = localUsedGate,
     )
@@ -112,6 +114,19 @@ class LocalVerdictResolverTest {
             .verdict.shouldBeInstanceOf<Verdict.Denied>()
         verdict.reason shouldBe DenyReason.ALREADY_USED
         verdict.ticket?.firstUsedAt shouldBe usedAt
+    }
+
+    @Test
+    fun `a ticket used server-side before download names the door it went through`() {
+        val usedAt = Instant.parse("2026-09-18T18:18:02Z")
+        val verdict = resolve(
+            resolver(TokenFixtures.TICKET_ID to entry(status = TicketStatus.USED, serverUsedAt = usedAt,
+                serverUsedGate = "VIP ulaz", localUsedGate = "stale")),
+        ).shouldBeInstanceOf<LocalDecision.Decided>().verdict.shouldBeInstanceOf<Verdict.Denied>()
+
+        // Time and gate come from the same source — never the server's time with a local gate.
+        verdict.ticket?.firstUsedAt shouldBe usedAt
+        verdict.ticket?.firstGate shouldBe "VIP ulaz"
     }
 
     @Test

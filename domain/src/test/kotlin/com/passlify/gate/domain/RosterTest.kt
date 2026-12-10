@@ -105,6 +105,23 @@ class RosterTest {
     }
 
     @Test
+    fun `arrived filter answers who is already in`() {
+        val v = view(RosterQuery(onlyArrived = true))
+
+        v.rows.map { it.attendeeName } shouldContainExactly listOf("Jelena Kostić", "Marko Petrović")
+        v.rows.all { it.hasArrived } shouldBe true
+        v.total shouldBe 4 // the headline stays the event's, not the filter's
+    }
+
+    @Test
+    fun `a ticket admitted before download carries the server's gate, not a blank`() {
+        val e = manifestEntry(id = "9", attendeeName = "Ivana Đorđević", serverUsedAt = at,
+            serverUsedGate = "Glavni ulaz B", status = TicketStatus.USED)
+
+        Roster.build(listOf(e)).rows.single().gate shouldBe "Glavni ulaz B"
+    }
+
+    @Test
     fun `filters combine`() {
         Roster.build(entries, RosterQuery(ticketTypeId = "vip", onlyNotArrived = true)).rows
             .map { it.attendeeName } shouldContainExactly listOf("Stefan Ilić")
