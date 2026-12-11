@@ -2,6 +2,7 @@ package com.passlify.gate.session
 
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,4 +12,6 @@ import kotlinx.coroutines.SupervisorJob
  * watch. Never used for a scan itself — scans are driven by the scanner's ViewModel.
  */
 @Singleton
-class AppScope @Inject constructor() : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+class AppScope internal constructor(context: CoroutineContext) : CoroutineScope by CoroutineScope(context) {
+    @Inject constructor() : this(SupervisorJob() + Dispatchers.Main.immediate)
+}

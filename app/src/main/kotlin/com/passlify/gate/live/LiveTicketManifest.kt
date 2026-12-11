@@ -1,6 +1,7 @@
 package com.passlify.gate.live
 
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.passlify.gate.api.ApiResult
 import com.passlify.gate.api.GateApiClient
 import com.passlify.gate.api.ManifestMapper
@@ -24,6 +25,7 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -75,6 +77,10 @@ class LiveTicketManifest @Inject constructor(
 
     private val mutex = Mutex()
     private var poll: Job? = null
+
+    /** Where a download is written. Tests swap in their scheduler so a refresh completes deterministically. */
+    @VisibleForTesting
+    internal var io: CoroutineDispatcher = Dispatchers.IO
 
     init {
         load()
@@ -187,7 +193,7 @@ class LiveTicketManifest @Inject constructor(
     }
 
     private suspend fun apply(snap: ManifestSnapshot) {
-        val held = withContext(Dispatchers.IO) {
+        val held = withContext(io) {
             val dao = storage.db().manifest()
             dao.apply(
                 meta = ManifestMetaRow(eventId = snap.eventId, version = snap.version, salt = snap.salt, fetchedAt = Instant.now().toString()),

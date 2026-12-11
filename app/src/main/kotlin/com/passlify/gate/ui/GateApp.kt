@@ -55,11 +55,7 @@ fun GateApp(viewModel: GateAppViewModel = hiltViewModel()) {
         onPauseOrDispose { }
     }
 
-    // Spec §5.4/§8: no event opens — or stays on screen — on a phone without a screen lock. Access
-    // lost is exempt: it only lists unsynced scans for hand-over and can close. The debug build's
-    // in-memory demo night (fake names) is exempt too.
-    val lockRequired = !locked && !viewModel.demo.demoMode && session !is GateSession.AccessLost
-    if (lockRequired) {
+    if (screenLockRequired(secure = locked, demoMode = viewModel.demo.demoMode, session = session)) {
         ScreenLockRequiredScreen(
             onCloseEvent = if (session is GateSession.Open) ({ viewModel.navigator.closing.value = true }) else null,
             onCheckAgain = viewModel::onForeground,
@@ -123,6 +119,14 @@ fun GateApp(viewModel: GateAppViewModel = hiltViewModel()) {
         )
     }
 }
+
+/**
+ * Spec §5.4/§8: no event opens — or stays on screen — on a phone without a screen lock. Access lost is
+ * exempt: it only lists unsynced scans for hand-over and can close. The debug build's in-memory demo
+ * night (fake names) is exempt too.
+ */
+internal fun screenLockRequired(secure: Boolean, demoMode: Boolean, session: GateSession): Boolean =
+    !secure && !demoMode && session !is GateSession.AccessLost
 
 @HiltViewModel
 class GateAppViewModel @Inject constructor(
