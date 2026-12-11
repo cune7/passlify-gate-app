@@ -252,6 +252,13 @@
     <string name="code_qr_title">Uperi u QR koda ulaza</string>
     <string name="code_qr_cancel">Otkaži</string>
     <string name="code_qr_not_a_code">To nije kod ulaza — možda je karta. Uperi u QR sa lista za ulaz.</string>
+    <string name="code_qr_foreign_host">Ovaj kod vodi na %1$s, ne na Passlify. Ne koristi ga — traži od organizatora Passlify kod ulaza.</string>
+    <string name="lock_required_title">Prvo podesi zaključavanje ekrana</string>
+    <string name="lock_required_body">Dok je događaj otvoren, ovaj telefon čuva ceo spisak gostiju — ime svakog posetioca. Passlify Gate radi samo na telefonu zaštićenom PIN-om, šablonom, lozinkom ili otiskom prsta, da telefon ostavljen na stolu ili izgubljen na ulazu ne oda taj spisak.</string>
+    <string name="lock_required_action">Podesi zaključavanje ekrana</string>
+    <string name="lock_required_check">Podesio sam — proveri ponovo</string>
+    <string name="lock_required_hint">Vrati se ovde kad ga podesiš; aplikacija sama proverava ponovo. Ništa na telefonu se u međuvremenu ne gubi.</string>
+    <string name="lock_required_close">Radije zatvori događaj</string>
     <string name="code_error_invalid_title">Kod nije prepoznat</string>
     <string name="code_error_invalid_body">Uporedi ga sa listom, znak po znak. O i 0, I i 1 se ovde računaju kao isti; slovo U se nikad ne pojavljuje u kodu.</string>
     <string name="code_error_used_title">Ovaj kod je već u upotrebi</string>

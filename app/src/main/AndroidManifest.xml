@@ -36,5 +36,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          SEC-G-06: no usage telemetry to Google. ML Kit (bundled barcode model, no Play Services
+          dependency) logs usage through Google's datatransport/CCT uploader. Removing the CCT
+          backend registration leaves the transport runtime with no backend, so any queued event
+          batch is discarded on device instead of uploaded. The scheduler components stay: removing
+          them could make a scheduled job point at a missing component. Firebase's own collection
+          flags are set off as well, belt and braces (no Firebase Analytics is linked).
+          Re-check the merged release manifest whenever ML Kit is bumped.
+        -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="merge">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <meta-data android:name="firebase_data_collection_default_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
     </application>
 </manifest>

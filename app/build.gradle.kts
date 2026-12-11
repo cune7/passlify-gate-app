@@ -27,12 +27,44 @@ android {
         // Debug overrides it below and lets the hidden Server settings change it at runtime.
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://api.passlify.com\"")
 
+        // SEC-G-07: hosts whose https://<host>/gate/<code> QR the code screen accepts, besides
+        // passlify.com / www.passlify.com. Comma-separated; -PgateCodeHosts=staging.passlify.com,…
+        val codeHosts = providers.gradleProperty("gateCodeHosts").getOrElse("")
+        buildConfigField("String", "GATE_CODE_HOSTS", "\"$codeHosts\"")
+
+        // SEC-G-05: certificate pins for the API host (root-CA SPKI hashes, comma-separated) and the
+        // date they stop being enforced. Empty = ApiPinning.DEFAULT_PINS in release, none in debug.
+        // Move the expiry forward with every release — see ApiPinning for why it exists.
+        buildConfigField("String", "API_PINS", "\"${providers.gradleProperty("gateApiPins").getOrElse("")}\"")
+        buildConfigField("String", "API_PINS_EXPIRE", "\"${providers.gradleProperty("gateApiPinsExpire").getOrElse("2027-12-31")}\"")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     sourceSets {
         // The exported Room schemas, so MigrationTestHelper can build v1 databases on the device.
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
+    }
+
+    // Release signing (SEC-G-06 / GATE-T7). Nothing secret is in this repo: the keystore path, its
+    // passwords and the alias come from Gradle properties (~/.gradle/gradle.properties) or the
+    // environment — GATE_KEYSTORE_FILE, GATE_KEYSTORE_PASSWORD, GATE_KEY_ALIAS, GATE_KEY_PASSWORD.
+    // Unset → assembleRelease still builds, unsigned (app-release-unsigned.apk). How to create and
+    // keep the keystore: README.md, "Release signing".
+    fun secret(name: String) = providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orNull
+    val keystorePath = secret("GATE_KEYSTORE_FILE")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = checkNotNull(secret("GATE_KEYSTORE_PASSWORD")) { "GATE_KEYSTORE_PASSWORD is not set" }
+                keyAlias = checkNotNull(secret("GATE_KEY_ALIAS")) { "GATE_KEY_ALIAS is not set" }
+                keyPassword = secret("GATE_KEY_PASSWORD") ?: storePassword
+                enableV1Signing = false // minSdk 26: v2+ only
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
@@ -49,7 +81,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // TODO(GATE-T7): real signing config before any distribution (Q-013).
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 

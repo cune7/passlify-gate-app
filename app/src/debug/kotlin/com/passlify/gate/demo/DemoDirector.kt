@@ -1,6 +1,8 @@
 package com.passlify.gate.demo
 
 import android.os.Bundle
+import androidx.compose.runtime.Composable
+import com.passlify.gate.ui.debug.ServerSettingsDialog
 import com.passlify.gate.R
 import com.passlify.gate.domain.AccessLoss
 import com.passlify.gate.domain.RosterQuery
@@ -53,6 +55,7 @@ class DemoDirector @Inject constructor(
     override val panelOpen = MutableStateFlow(false)
     override val injected = MutableStateFlow<InjectedScan?>(null)
     override val prefillCode = MutableStateFlow<CodePrefill?>(null)
+    override val serverSettings: @Composable (onDismiss: () -> Unit) -> Unit = { onDismiss -> ServerSettingsDialog(onDismiss = onDismiss) }
     override val demoCode: String = DemoGateAccess.DEMO_CODE
 
     override val scanOptions: List<DemoScanOption> = listOf(

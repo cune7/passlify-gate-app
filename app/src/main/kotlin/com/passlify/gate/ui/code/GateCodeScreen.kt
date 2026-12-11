@@ -78,10 +78,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import com.passlify.gate.BuildConfig
 import com.passlify.gate.R
 import com.passlify.gate.domain.GateCode
 import com.passlify.gate.domain.GateCodeValidation
 import com.passlify.gate.domain.RedeemError
+import com.passlify.gate.domain.ScannedGateCode
 import com.passlify.gate.platform.camera.CameraPreview
 import com.passlify.gate.ui.DemoControls
 import com.passlify.gate.ui.clock
@@ -89,7 +91,6 @@ import com.passlify.gate.ui.components.PasslifyLogo
 import com.passlify.gate.ui.components.PrimaryButton
 import com.passlify.gate.ui.components.SecondaryButton
 import com.passlify.gate.ui.day
-import com.passlify.gate.ui.debug.ServerSettingsDialog
 import com.passlify.gate.ui.theme.Mono
 import com.passlify.gate.ui.theme.PasslifyColors
 
@@ -142,11 +143,11 @@ fun GateCodeScreen(
                 Box(
                     Modifier.combinedClickable(
                         onClick = {},
-                        onLongClick = { if (viewModel.server.editable) serverSettings = true },
+                        onLongClick = { if (demo.serverSettings != null) serverSettings = true },
                     ),
                 ) { PasslifyLogo(height = 26.dp) }
                 Spacer(Modifier.weight(1f))
-                if (viewModel.server.editable) ServerChip(viewModel, demo.demoMode) { serverSettings = true }
+                if (demo.serverSettings != null) ServerChip(viewModel, demo.demoMode) { serverSettings = true }
             }
 
             Spacer(Modifier.height(48.dp))
@@ -210,7 +211,7 @@ fun GateCodeScreen(
             onDismiss = { scanning = false },
         )
     }
-    if (serverSettings) ServerSettingsDialog(onDismiss = { serverSettings = false })
+    if (serverSettings) demo.serverSettings?.invoke { serverSettings = false }
 }
 
 /**
@@ -387,18 +388,29 @@ private fun errorCopy(error: RedeemError): Triple<ImageVector, String, String> =
  * Point the camera at the code's QR (`https://passlify.com/gate/XXXX-…`, or the bare code). A ticket
  * QR pointed at it by mistake is ignored with a hint, not "redeemed".
  */
+/** Passlify's QR hosts plus the build's extra ones ([BuildConfig.GATE_CODE_HOSTS]). */
+private fun codeHosts(): Set<String> =
+    GateCode.DEFAULT_HOSTS + BuildConfig.GATE_CODE_HOSTS.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
 private fun CodeScannerDialog(onCode: (String) -> Unit, onDismiss: () -> Unit) {
     val permission = rememberPermissionState(Manifest.permission.CAMERA)
-    var notACode by remember { mutableStateOf(false) }
+    var rejected by remember { mutableStateOf<ScannedGateCode?>(null) }
     LaunchedEffect(Unit) { if (!permission.status.isGranted) permission.launchPermissionRequest() }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(PasslifyColors.Background)) {
             if (permission.status.isGranted) {
                 CameraPreview(
-                    onQrDecoded = { raw -> if (GateCode.looksLikeGateCode(raw)) onCode(raw) else notACode = true },
+                    onQrDecoded = { raw ->
+                        // SEC-G-07: only Passlify's own hosts (and the bare code) — a planted poster
+                        // must not bind this phone to somebody else's event.
+                        when (val scanned = GateCode.classifyScan(raw, codeHosts(), allowHttp = BuildConfig.DEBUG)) {
+                            is ScannedGateCode.Code -> onCode(scanned.code.value)
+                            else -> rejected = scanned
+                        }
+                    },
                     paused = false, torchOn = false, useFrontCamera = false, modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -424,9 +436,10 @@ private fun CodeScannerDialog(onCode: (String) -> Unit, onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                 }
             }
-            if (notACode) {
+            rejected?.let { r ->
                 Text(
-                    stringResource(R.string.code_qr_not_a_code),
+                    if (r is ScannedGateCode.ForeignHost) stringResource(R.string.code_qr_foreign_host, r.host)
+                    else stringResource(R.string.code_qr_not_a_code),
                     style = MaterialTheme.typography.labelLarge, color = PasslifyColors.Warning,
                     modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(32.dp)
                         .clip(RoundedCornerShape(12.dp)).background(PasslifyColors.Surface).padding(14.dp),

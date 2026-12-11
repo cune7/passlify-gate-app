@@ -2,12 +2,14 @@ package com.passlify.gate.ui
 
 import android.os.Bundle
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The debug build's hooks, behind an interface so screens never import `demo/` or `live/` debug
- * code and release builds get [None] — none of this can ship.
+ * code and release builds get [None]. The implementations live in `src/debug` and are not compiled
+ * into a release APK (SEC-G-04).
  *
  * Two debug flavours: the in-memory **demo** night ([demoMode] — one-tap fake tickets, a fake
  * network toggle), and **live** debug against a real backend (manual token entry, launch hooks).
@@ -39,6 +41,12 @@ interface DemoControls {
 
     /** `adb shell am start … --es …` extras. Debug builds only. */
     fun handleLaunch(extras: Bundle?) = Unit
+
+    /**
+     * The hidden Server settings dialog (long-press the logo on the code screen). Debug builds only —
+     * the dialog itself lives in `src/debug`; `null` here means the entry point does not exist.
+     */
+    val serverSettings: (@Composable (onDismiss: () -> Unit) -> Unit)? get() = null
 
     object None : DemoControls {
         override val enabled = false

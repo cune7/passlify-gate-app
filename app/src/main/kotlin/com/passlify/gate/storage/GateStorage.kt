@@ -54,6 +54,17 @@ class GateStorage @Inject constructor(
         return db()
     }
 
+    /**
+     * When the event database was last written (the newest of the file and its WAL), or `null` when
+     * there is none. Feeds the 7-day backstop purge.
+     */
+    fun lastWriteAt(): java.time.Instant? {
+        val main = context.getDatabasePath(NAME)
+        if (!main.isFile) return null
+        val newest = listOf(main, java.io.File(main.path + "-wal")).filter { it.isFile }.maxOf { it.lastModified() }
+        return java.time.Instant.ofEpochMilli(newest)
+    }
+
     /** Closes the connection without deleting anything — what a process death does. Tests only. */
     @VisibleForTesting
     @Synchronized

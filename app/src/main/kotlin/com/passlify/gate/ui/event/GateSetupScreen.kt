@@ -1,5 +1,6 @@
 package com.passlify.gate.ui.event
 
+import com.passlify.gate.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -118,7 +119,7 @@ fun GateSetupScreen(
                 Text(stringResource(R.string.gate_setup_open_until, "${it.day()} ${it.clock()}"),
                     style = MaterialTheme.typography.bodySmall, color = PasslifyColors.Text3)
             }
-            if (session.debugJwt) {
+            if (BuildConfig.DEBUG && session.debugJwt) {
                 Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.gate_setup_debug_jwt), style = MaterialTheme.typography.bodySmall, color = PasslifyColors.Warning)
             }

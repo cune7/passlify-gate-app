@@ -85,7 +85,45 @@ value class GateCode private constructor(val value: String) {
          */
         fun looksLikeGateCode(raw: String?): Boolean =
             raw != null && (URL_FORM.matches(raw.trim()) || parseOrNull(raw) != null)
+
+        /** Passlify's own QR hosts. Builds add more (staging, a vanity domain) via [classifyScan]'s `allowedHosts`. */
+        val DEFAULT_HOSTS: Set<String> = setOf("passlify.com", "www.passlify.com")
+
+        private val ANY_URL = Regex("""^([a-z][a-z0-9+.-]*)://([^/\s?#]+)(.*)$""", RegexOption.IGNORE_CASE)
+
+        /**
+         * SEC-G-07: what a QR held up to the code screen's camera is. Accepts the bare code, or the
+         * `https://<host>/gate/<code>` form **only** for a host in [allowedHosts] (case-insensitive,
+         * port and userinfo ignored). A `/gate/` URL on any other host — a planted poster binding the
+         * phone to someone else's event — is [ScannedGateCode.ForeignHost], with the host to show.
+         * Plain `http` is accepted only when [allowHttp] (debug builds, a laptop backend).
+         */
+        fun classifyScan(raw: String?, allowedHosts: Set<String>, allowHttp: Boolean = false): ScannedGateCode {
+            val trimmed = raw?.trim().orEmpty()
+            val url = ANY_URL.matchEntire(trimmed)
+            if (url == null) {
+                return parseOrNull(trimmed)?.let { ScannedGateCode.Code(it) } ?: ScannedGateCode.NotACode
+            }
+            if (!URL_FORM.matches(trimmed)) return ScannedGateCode.NotACode
+            val scheme = url.groupValues[1].lowercase()
+            val host = url.groupValues[2].substringAfterLast('@').substringBefore(':').lowercase().trimEnd('.')
+            val allowed = allowedHosts.map { it.trim().lowercase() }.toSet()
+            val schemeOk = scheme == "https" || (allowHttp && scheme == "http")
+            if (host !in allowed || !schemeOk) return ScannedGateCode.ForeignHost(host)
+            return parseOrNull(trimmed)?.let { ScannedGateCode.Code(it) } ?: ScannedGateCode.NotACode
+        }
     }
+}
+
+/** What the code screen's camera saw ([GateCode.classifyScan]). */
+sealed interface ScannedGateCode {
+    data class Code(val code: GateCode) : ScannedGateCode
+
+    /** A gate-code URL, but not on a Passlify host (or not https). Never redeemed. */
+    data class ForeignHost(val host: String) : ScannedGateCode
+
+    /** A ticket, a wifi code, anything else. */
+    data object NotACode : ScannedGateCode
 }
 
 sealed interface GateCodeValidation {

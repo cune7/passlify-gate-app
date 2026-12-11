@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.passlify.gate.scan.ScanJournal
 import com.passlify.gate.scan.ScanRecord
@@ -13,6 +14,7 @@ import com.passlify.gate.scan.SyncEngine
 import com.passlify.gate.scan.SyncState
 import com.passlify.gate.session.AppScope
 import com.passlify.gate.session.Connectivity
+import com.passlify.gate.session.DeviceLock
 import com.passlify.gate.session.GateAccess
 import com.passlify.gate.session.GateSession
 import com.passlify.gate.session.SessionStore
@@ -21,6 +23,7 @@ import com.passlify.gate.ui.activity.ActivityScreen
 import com.passlify.gate.ui.close.CloseEventDialog
 import com.passlify.gate.ui.code.GateCodeScreen
 import com.passlify.gate.ui.event.GateSetupScreen
+import com.passlify.gate.ui.lock.ScreenLockRequiredScreen
 import com.passlify.gate.ui.roster.RosterScreen
 import com.passlify.gate.ui.scanner.ScannerScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,8 +47,24 @@ fun GateApp(viewModel: GateAppViewModel = hiltViewModel()) {
     val closing by viewModel.navigator.closing.collectAsStateWithLifecycle()
     val sync by viewModel.sync.collectAsStateWithLifecycle()
     val online by viewModel.online.collectAsStateWithLifecycle()
+    val locked by viewModel.lockSecure.collectAsStateWithLifecycle()
 
-    when (val current = session) {
+    // Back from Settings (screen lock set?), or back after days away (the 7-day backstop purge).
+    LifecycleResumeEffect(Unit) {
+        viewModel.onForeground()
+        onPauseOrDispose { }
+    }
+
+    // Spec §5.4/§8: no event opens — or stays on screen — on a phone without a screen lock. Access
+    // lost is exempt: it only lists unsynced scans for hand-over and can close. The debug build's
+    // in-memory demo night (fake names) is exempt too.
+    val lockRequired = !locked && !viewModel.demo.demoMode && session !is GateSession.AccessLost
+    if (lockRequired) {
+        ScreenLockRequiredScreen(
+            onCloseEvent = if (session is GateSession.Open) ({ viewModel.navigator.closing.value = true }) else null,
+            onCheckAgain = viewModel::onForeground,
+        )
+    } else when (val current = session) {
         is GateSession.None -> {
             // A detour left set across a close would drop the next event straight into it.
             LaunchedEffect(Unit) { viewModel.navigator.reset() }
@@ -115,7 +134,15 @@ class GateAppViewModel @Inject constructor(
     private val appScope: AppScope,
     val navigator: GateNavigator,
     val demo: DemoControls,
+    private val deviceLock: DeviceLock,
 ) : ViewModel() {
+
+    val lockSecure: StateFlow<Boolean> = deviceLock.secure
+
+    fun onForeground() {
+        deviceLock.refresh()
+        sessionStore.purgeIfAbandoned()
+    }
 
     val session: StateFlow<GateSession> = sessionStore.state
     val sync: StateFlow<SyncState> = syncEngine.state

@@ -6,7 +6,8 @@ build/
 captures/
 .externalNativeBuild/
 .cxx/
-release/
+# AGP "Generate Signed Bundle" output — NOT app/src/release (the release-only sources).
+/app/release/
 *.apk
 *.aab
 *.ap_

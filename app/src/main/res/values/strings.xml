@@ -239,6 +239,13 @@
     <string name="code_qr_title">Point at the gate code\'s QR</string>
     <string name="code_qr_cancel">Cancel</string>
     <string name="code_qr_not_a_code">That\'s not a gate code — it may be a ticket. Point at the QR on the door sheet.</string>
+    <string name="code_qr_foreign_host">This code points to %1$s, not Passlify. Don\'t use it — ask the organizer for a Passlify gate code.</string>
+    <string name="lock_required_title">Set a screen lock first</string>
+    <string name="lock_required_body">While an event is open, this phone holds its full guest list — every attendee\'s name. Passlify Gate only works on a phone protected by a PIN, pattern, password or fingerprint, so a phone left on a table or lost at the door doesn\'t give that list away.</string>
+    <string name="lock_required_action">Set a screen lock</string>
+    <string name="lock_required_check">I\'ve set it — check again</string>
+    <string name="lock_required_hint">Come back here once it\'s set; the app checks again on its own. Nothing on this phone is lost meanwhile.</string>
+    <string name="lock_required_close">Close the event instead</string>
     <string name="code_error_invalid_title">Code not recognised</string>
     <string name="code_error_invalid_body">Check it against the sheet, character by character. O and 0, I and 1 count as the same here; U never appears in a code.</string>
     <string name="code_error_used_title">This code is already in use</string>

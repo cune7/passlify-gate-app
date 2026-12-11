@@ -1,7 +1,9 @@
 package com.passlify.gate.session
 
 import android.util.Log
+import com.passlify.gate.BuildConfig
 import com.passlify.gate.domain.AccessLoss
+import com.passlify.gate.domain.EventRetention
 import com.passlify.gate.domain.GateCredential
 import com.passlify.gate.domain.GateEvent
 import com.passlify.gate.domain.GateGrant
@@ -143,12 +145,41 @@ class SessionStore @Inject constructor(
             .onFailure { Log.e(TAG, "could not persist session", it) }
     }
 
+    /**
+     * The 7-day backstop purge (§8, [EventRetention]): an event nobody closed loses its database —
+     * guest list, queue, key — a week after its gate window, its end and its last use. Runs at start
+     * ([restore]) and whenever the app comes to the foreground.
+     */
+    fun purgeIfAbandoned(now: Instant = Instant.now()) {
+        val s = _state.value
+        if (s == GateSession.None) return
+        val event = when (s) {
+            is GateSession.Open -> s.event
+            is GateSession.AccessLost -> s.event
+            GateSession.None -> return
+        }
+        if (EventRetention.isAbandoned(expiresAt, event.endsAt, storage.lastWriteAt(), now)) {
+            Log.i(TAG, "event abandoned for over ${EventRetention.BACKSTOP.toDays()} days — purging local data")
+            close()
+        }
+    }
+
     private fun restore() {
+        val lastWrite = storage.lastWriteAt()
         val p = runCatching { storage.existing()?.session()?.get() }
             .onFailure { Log.e(TAG, "could not read session", it) }.getOrNull() ?: return
         credential = credentialOf(p)
         expiresAt = p.expiresAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
         val event = eventOf(p)
+        if (EventRetention.isAbandoned(expiresAt, event.endsAt, lastWrite, Instant.now())) {
+            // Only the database here: the in-memory stores are not built yet (they depend on this
+            // class), and they load from the — now absent — database when they are.
+            Log.i(TAG, "event abandoned for over ${EventRetention.BACKSTOP.toDays()} days — purging local data")
+            storage.destroy()
+            credential = null
+            expiresAt = null
+            return
+        }
         _state.value = p.lost?.let { GateSession.AccessLost(event, p.gate, runCatching { AccessLoss.valueOf(it) }.getOrDefault(AccessLoss.INVALID)) }
             ?: GateSession.Open(event, p.gate, p.scanning, p.gateLabel, expiresAt, credential is GateCredential.DebugJwt)
         if (_state.value is GateSession.Open) watchExpiry()
@@ -169,7 +200,8 @@ internal fun eventOf(p: SessionRow) = GateEvent(
 
 internal fun credentialOf(p: SessionRow): GateCredential? = when (p.credentialType) {
     "device" -> p.token?.let(GateCredential::DeviceToken)
-    "jwt" -> p.token?.let(GateCredential::DebugJwt)
+    // A pasted organizer JWT is a debug-build tool; a release build never honours one (SEC-G-04).
+    "jwt" -> if (BuildConfig.DEBUG) p.token?.let(GateCredential::DebugJwt) else null
     "demo" -> GateCredential.Demo
     else -> null
 }

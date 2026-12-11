@@ -6,22 +6,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Where the app gets its answers from. */
-enum class BackendMode {
-    /** `passlify-core-service`. The only mode a release build has. */
-    LIVE,
-
-    /** ⚠️ Debug only: the in-memory demo night under `demo/`, no network at all. */
-    DEMO,
-}
-
 /**
- * The server URL and the backend mode.
+ * The server URL and the backend mode — **debug build** version (`src/debug`). The release build
+ * compiles `src/release/.../ServerConfig.kt` instead: a fixed URL, LIVE, no setters, nothing read
+ * from storage (SEC-G-04 — the Server URL setting does not exist in a release APK).
  *
- * **Release** builds use [BuildConfig.DEFAULT_SERVER_URL] (`https://api.passlify.com`) and
- * [BackendMode.LIVE], full stop — nothing here is editable and nothing is read from storage.
- *
- * **Debug** builds expose both in the hidden Server settings (long-press the logo on the code
+ * Debug builds expose both in the hidden Server settings (long-press the logo on the code
  * screen): the URL defaults to `http://10.0.2.2:8081` — the host machine as the emulator sees it —
  * and can be pointed at a laptop on the same Wi-Fi (`http://192.168.x.x:8081`) for a real phone.
  * Cleartext HTTP is allowed only in debug, by `src/debug/res/xml/network_security_config.xml`.

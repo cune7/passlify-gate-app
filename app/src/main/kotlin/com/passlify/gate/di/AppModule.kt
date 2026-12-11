@@ -3,19 +3,10 @@ package com.passlify.gate.di
 import android.os.Handler
 import android.os.Looper
 import com.passlify.gate.BuildConfig
+import com.passlify.gate.api.ApiPinning
 import com.passlify.gate.api.GateApiClient
-import com.passlify.gate.config.BackendMode
 import com.passlify.gate.config.DeviceIdentity
 import com.passlify.gate.config.ServerConfig
-import com.passlify.gate.demo.DemoConnectivity
-import com.passlify.gate.demo.DemoDirector
-import com.passlify.gate.demo.DemoGateAccess
-import com.passlify.gate.demo.DemoManifestSync
-import com.passlify.gate.demo.DemoScanHistory
-import com.passlify.gate.demo.DemoScanJournal
-import com.passlify.gate.demo.DemoScanServer
-import com.passlify.gate.demo.DemoTicketManifest
-import com.passlify.gate.demo.DemoWorld
 import com.passlify.gate.domain.LocalVerdictResolver
 import com.passlify.gate.domain.MonotonicClock
 import com.passlify.gate.domain.QrTokenDecoder
@@ -23,22 +14,7 @@ import com.passlify.gate.domain.ScanGate
 import com.passlify.gate.domain.ScanPipeline
 import com.passlify.gate.domain.ScanRecorder
 import com.passlify.gate.domain.TicketManifest
-import com.passlify.gate.live.AndroidConnectivity
-import com.passlify.gate.live.LiveDebugControls
-import com.passlify.gate.live.LiveGateAccess
-import com.passlify.gate.live.LiveScanHistory
-import com.passlify.gate.live.LiveScanServer
-import com.passlify.gate.live.LiveScanStore
-import com.passlify.gate.live.LiveTicketManifest
 import com.passlify.gate.platform.AndroidMonotonicClock
-import com.passlify.gate.scan.ManifestSync
-import com.passlify.gate.scan.ScanHistory
-import com.passlify.gate.scan.ScanJournal
-import com.passlify.gate.scan.ScanServer
-import com.passlify.gate.scan.SyncEngine
-import com.passlify.gate.session.Connectivity
-import com.passlify.gate.session.GateAccess
-import com.passlify.gate.session.LocalDataWiper
 import com.passlify.gate.session.SessionStore
 import com.passlify.gate.ui.DemoControls
 import dagger.Binds
@@ -48,8 +24,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import java.time.Duration
-import javax.inject.Provider
 import javax.inject.Singleton
+import okhttp3.CertificatePinner
 import okhttp3.OkHttpClient
 
 @Module
@@ -61,27 +37,34 @@ abstract class AppBindings {
 }
 
 /**
- * Every seam the app has, bound to the **live** backend or — debug builds only, chosen in the
- * hidden Server settings — the in-memory **demo** night under `demo/`.
- *
- * Release builds are always live: [ServerConfig.mode] can't be anything else there, and the demo
- * controls resolve to [DemoControls.None]. Nothing above these interfaces knows which side it got.
- * Providers, not instances, so the side not chosen is never constructed.
+ * What every build shares. The backend seams (manifest, scan server, journal, access, …) are bound in
+ * `BackendModule`, which exists twice: `src/release` binds them straight to the live classes and
+ * [DemoControls.None]; `src/debug` can pick the in-memory demo night instead. The demo backend, the
+ * debug-JWT path, the launch-hook extras and the Server settings are in `src/debug` only, so none of
+ * it is compiled into a release APK (SEC-G-04).
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
-    private fun <T> pick(config: ServerConfig, live: Provider<out T>, demo: Provider<out T>): T =
-        if (config.mode == BackendMode.DEMO) demo.get() else live.get()
-
     @Provides
     @Singleton
-    fun okHttp(): OkHttpClient = OkHttpClient.Builder()
+    fun okHttp(config: ServerConfig): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(Duration.ofSeconds(5))
         .readTimeout(Duration.ofSeconds(30))
         .retryOnConnectionFailure(true)
+        .apply { pinner(config)?.let(::certificatePinner) }
         .build()
+
+    /**
+     * SEC-G-05: release builds pin the API host to the root CAs production can be issued from, until
+     * [BuildConfig.API_PINS_EXPIRE] (see [ApiPinning]). Debug builds point at a LAN laptop: no pins.
+     */
+    private fun pinner(config: ServerConfig): CertificatePinner? {
+        val configured = ApiPinning.parsePins(BuildConfig.API_PINS)
+        val pins = configured.ifEmpty { if (BuildConfig.DEBUG) emptyList() else ApiPinning.DEFAULT_PINS }
+        return ApiPinning.pinner(config.baseUrl, pins, ApiPinning.parseDate(BuildConfig.API_PINS_EXPIRE))
+    }
 
     /**
      * The session's client: authenticates with whatever credential the open session holds, and turns
@@ -99,62 +82,6 @@ object AppModule {
             userAgent = identity.userAgent,
             onAccessLost = { reason -> main.post { session.get().accessLost(reason) } },
         )
-    }
-
-    @Provides @Singleton
-    fun ticketManifest(c: ServerConfig, live: Provider<LiveTicketManifest>, demo: Provider<DemoTicketManifest>): TicketManifest = pick(c, live, demo)
-
-    @Provides @Singleton
-    fun manifestSync(c: ServerConfig, live: Provider<LiveTicketManifest>, demo: Provider<DemoManifestSync>): ManifestSync = pick(c, live, demo)
-
-    @Provides @Singleton
-    fun scanRecorder(c: ServerConfig, live: Provider<LiveScanStore>, demo: Provider<DemoTicketManifest>): ScanRecorder = pick(c, live, demo)
-
-    @Provides @Singleton
-    fun scanJournal(c: ServerConfig, live: Provider<LiveScanStore>, demo: Provider<DemoScanJournal>): ScanJournal = pick(c, live, demo)
-
-    @Provides @Singleton
-    fun syncEngine(c: ServerConfig, live: Provider<LiveScanStore>, demo: Provider<DemoScanJournal>): SyncEngine = pick(c, live, demo)
-
-    @Provides @Singleton
-    fun scanServer(c: ServerConfig, live: Provider<LiveScanServer>, demo: Provider<DemoScanServer>): ScanServer = pick(c, live, demo)
-
-    @Provides @Singleton
-    fun gateAccess(c: ServerConfig, live: Provider<LiveGateAccess>, demo: Provider<DemoGateAccess>): GateAccess = pick(c, live, demo)
-
-    @Provides @Singleton
-    fun scanHistory(c: ServerConfig, live: Provider<LiveScanHistory>, demo: Provider<DemoScanHistory>): ScanHistory = pick(c, live, demo)
-
-    @Provides @Singleton
-    fun connectivity(c: ServerConfig, live: Provider<AndroidConnectivity>, demo: Provider<DemoConnectivity>): Connectivity = pick(c, live, demo)
-
-    /**
-     * Deleting the event's local data on the way out — manifest (the guest list), the scan log and
-     * queue. Providers, because the session store that calls this is upstream of both.
-     */
-    @Provides
-    @Singleton
-    fun localDataWiper(
-        c: ServerConfig,
-        manifest: Provider<LiveTicketManifest>,
-        scans: Provider<LiveScanStore>,
-        world: Provider<DemoWorld>,
-    ): LocalDataWiper = LocalDataWiper {
-        if (c.mode == BackendMode.DEMO) {
-            world.get().reset()
-        } else {
-            scans.get().wipe()
-            manifest.get().wipe()
-        }
-    }
-
-    /** [DemoControls.None] in release builds, so no debug tooling can ship. */
-    @Provides
-    @Singleton
-    fun demoControls(c: ServerConfig, director: Provider<DemoDirector>, live: Provider<LiveDebugControls>): DemoControls = when {
-        !BuildConfig.DEBUG -> DemoControls.None
-        c.mode == BackendMode.DEMO -> director.get()
-        else -> live.get()
     }
 
     @Provides

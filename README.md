@@ -138,6 +138,67 @@ Debug builds have a hidden **Server** setting: **long-press the Passlify logo** 
 (the chip top-right always shows where the build points). It holds the URL, a **Live / Demo**
 backend switch (restarts the app), and **Open with a JWT** — a debug fallback for testing with an
 organizer account instead of a gate code. None of it exists in a release build.
+It is not just switched off there: the demo backend, the JWT path, the `adb` launch-hook extras
+(`demo_*`, `scan_raw`, `gate_code`, `debug_jwt`) and the Server settings live in `app/src/debug/`,
+and `app/src/release/` binds every seam straight to the live backend — the classes and strings are
+not in a release APK at all (checked by searching the release dex, SEC-G-04).
+
+## Release signing
+
+`assembleRelease` signs only when a keystore is configured; otherwise it builds an unsigned APK.
+Nothing secret is in this repo. Four values, from `~/.gradle/gradle.properties` (never the repo's
+`gradle.properties`) or the environment:
+
+| Name | What |
+|---|---|
+| `GATE_KEYSTORE_FILE` | absolute path to the `.jks` |
+| `GATE_KEYSTORE_PASSWORD` | the keystore password |
+| `GATE_KEY_ALIAS` | the key alias, e.g. `passlify-gate` |
+| `GATE_KEY_PASSWORD` | the key password (defaults to the keystore password) |
+
+Create the upload/signing key **once**, outside any repo:
+
+```bash
+mkdir -p ~/passlify-keys && cd ~/passlify-keys
+keytool -genkeypair -v -keystore passlify-gate-release.jks -alias passlify-gate \
+  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Passlify Gate, O=Passlify, C=RS"
+chmod 600 passlify-gate-release.jks
+```
+
+> ⚠️ **Back it up now, in two places** (e.g. a password manager attachment and an offline encrypted
+> drive), together with both passwords. If this key is lost, an installed app can **never** be
+> updated in place again: every door phone would have to uninstall (losing any open event) and
+> install a differently-signed app. With Play App Signing the Play key is Google's and this one is
+> only the upload key — still back it up. Never commit a `.jks`/`.keystore` (`.gitignore` blocks
+> them) and never paste the passwords into a shared chat.
+
+```bash
+export GATE_KEYSTORE_FILE=~/passlify-keys/passlify-gate-release.jks GATE_KEY_ALIAS=passlify-gate
+read -s GATE_KEYSTORE_PASSWORD && export GATE_KEYSTORE_PASSWORD
+./gradlew :app:assembleRelease
+$ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+```
+
+## Hardening notes (security review 2026-12-11)
+
+- **Certificate pinning** (`api/…/ApiPinning.kt`). Release builds pin the API host to the **root**
+  CAs production certificates can come from — ISRG Root X1/X2 (Let's Encrypt, Caddy's default) and
+  USERTrust RSA/ECC (ZeroSSL, Caddy's fallback) — not to leaf or intermediate keys, which rotate on
+  every renewal and on Let's Encrypt's own schedule. Pins switch themselves **off** after
+  `API_PINS_EXPIRE` (default `2027-12-31`), so an app nobody updated degrades to ordinary
+  system-CA TLS rather than locking the door out. Move the date forward with each release;
+  override with `-PgateApiPins=sha256/…,sha256/…` and `-PgateApiPinsExpire=YYYY-MM-DD`; if
+  production ever moves to another CA, add its root **one release before** switching.
+- **No telemetry to Google.** ML Kit (bundled model) ships Google's `datatransport` uploader; the
+  manifest removes its CCT backend registration, so usage batches are discarded on the device, and
+  sets the Firebase collection flags off. Re-check the merged release manifest on every ML Kit bump.
+- **Screenshots** are blocked (`FLAG_SECURE`, no Recents thumbnail) everywhere except the debug
+  build's demo night.
+- **Screen lock required.** No event opens, or stays on screen, without a device screen lock.
+- **7-day backstop purge.** An event never closed is wiped a week after its gate window, its end
+  and its last use.
+- **Gate-code QR hosts.** The code screen's camera accepts `https://passlify.com/gate/<code>`,
+  `www.passlify.com`, hosts added with `-PgateCodeHosts=a.example,b.example`, and the bare code.
 
 ### Test on a real phone
 

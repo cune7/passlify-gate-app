@@ -1,6 +1,7 @@
 package com.passlify.gate
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -30,6 +31,14 @@ class MainActivity : ComponentActivity() {
 
         // An operator working a door should never have to wake the phone between people.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        // SEC-G-03: the roster, the scan log and every verdict show attendee names. No screenshots,
+        // no screen recording, no Recents thumbnail. Only the debug build's in-memory demo night
+        // (fake names, used for store/doc screenshots) is exempt.
+        if (!(BuildConfig.DEBUG && debug.demoMode)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
+        }
 
         if (BuildConfig.DEBUG && savedInstanceState == null) debug.handleLaunch(intent.extras)
 

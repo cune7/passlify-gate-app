@@ -78,3 +78,38 @@ class GateCodeTest {
         GateCode.parseOrNull(canonical).toString().contains(canonical) shouldBe false
     }
 }
+
+/** SEC-G-07: a gate-code QR is accepted only from Passlify's own hosts. */
+class GateCodeHostTest {
+    private val hosts = GateCode.DEFAULT_HOSTS + "staging.passlify.com"
+
+    @Test
+    fun `passlify hosts and the bare code are accepted`() {
+        GateCode.classifyScan("https://passlify.com/gate/7HQZ-3K9M-2XR4-TB8V", hosts)
+            .shouldBeInstanceOf<ScannedGateCode.Code>().code.value shouldBe "7HQZ3K9M2XR4TB8V"
+        GateCode.classifyScan("HTTPS://WWW.PASSLIFY.COM/gate/7hqz3k9m2xr4tb8v/", hosts).shouldBeInstanceOf<ScannedGateCode.Code>()
+        GateCode.classifyScan("https://staging.passlify.com:443/gate/7HQZ-3K9M-2XR4-TB8V", hosts).shouldBeInstanceOf<ScannedGateCode.Code>()
+        GateCode.classifyScan("7HQZ-3K9M-2XR4-TB8V", hosts).shouldBeInstanceOf<ScannedGateCode.Code>()
+    }
+
+    @Test
+    fun `another host is rejected and named`() {
+        GateCode.classifyScan("https://evil.example/gate/7HQZ-3K9M-2XR4-TB8V", hosts) shouldBe ScannedGateCode.ForeignHost("evil.example")
+        GateCode.classifyScan("https://passlify.com.evil.example/gate/7HQZ-3K9M-2XR4-TB8V", hosts) shouldBe
+            ScannedGateCode.ForeignHost("passlify.com.evil.example")
+        GateCode.classifyScan("https://passlify.com@evil.example/gate/7HQZ-3K9M-2XR4-TB8V", hosts) shouldBe ScannedGateCode.ForeignHost("evil.example")
+    }
+
+    @Test
+    fun `plain http only when allowed`() {
+        GateCode.classifyScan("http://passlify.com/gate/7HQZ-3K9M-2XR4-TB8V", hosts).shouldBeInstanceOf<ScannedGateCode.ForeignHost>()
+        GateCode.classifyScan("http://passlify.com/gate/7HQZ-3K9M-2XR4-TB8V", hosts, allowHttp = true).shouldBeInstanceOf<ScannedGateCode.Code>()
+    }
+
+    @Test
+    fun `a ticket or another URL is not a code`() {
+        GateCode.classifyScan("https://passlify.com/tickets/7HQZ-3K9M-2XR4-TB8V", hosts) shouldBe ScannedGateCode.NotACode
+        GateCode.classifyScan("eyJ0aWQiOiJ4In0.c2ln", hosts) shouldBe ScannedGateCode.NotACode
+        GateCode.classifyScan(null, hosts) shouldBe ScannedGateCode.NotACode
+    }
+}
