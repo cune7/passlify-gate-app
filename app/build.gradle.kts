@@ -69,6 +69,9 @@ android {
 
     buildTypes {
         debug {
+            // Coverage for the JVM unit tests (TST-46): ./gradlew :app:createDebugUnitTestCoverageReport
+            // → build/reports/coverage/test/debug/. Instruments unit tests only, not the APK.
+            enableUnitTestCoverage = true
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             // The host machine as the Android emulator sees it. A real phone uses the laptop's LAN
@@ -90,6 +93,16 @@ android {
         // Off by default since AGP 8; MainActivity reads BuildConfig.DEBUG to gate the
         // GATE-T1 demo controls.
         buildConfig = true
+    }
+
+    testOptions {
+        // JVM unit tests run against android.jar stubs: let android.util.Log & co. return defaults
+        // instead of throwing, so the live classes' logging doesn't need mocking in every test.
+        unitTests.isReturnDefaultValues = true
+    }
+
+    testCoverage {
+        jacocoVersion = libs.versions.jacoco.get()
     }
 
     packaging {

@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    jacoco
 }
 
 // Pure Kotlin/JVM on purpose. This module MUST NOT depend on anything Android —
@@ -23,4 +24,22 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+// Coverage (TST-46): `./gradlew :domain:jacocoTestReport` → build/reports/jacoco/test/{html,jacocoTestReport.xml,.csv}.
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
+}
+
+tasks.test {
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required = true
+        csv.required = true
+        html.required = true
+    }
 }

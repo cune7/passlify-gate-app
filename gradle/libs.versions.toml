@@ -36,6 +36,8 @@ room = "2.8.4"
 sqlcipher = "4.21.0"
 androidxSqlite = "2.7.0"
 androidxTestRunner = "1.7.0"
+# Coverage for every module's JVM unit tests (TST-46).
+jacoco = "0.8.13"
 
 # Android SDK levels. minSdk 26 = Oreo, ~99% of active devices, and the floor for the
 # Keystore + notification APIs this app relies on (Q-012).
