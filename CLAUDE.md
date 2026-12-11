@@ -2,7 +2,7 @@
 
 Kotlin + Jetpack Compose — **Passlify Gate**, the native Android app that gate operators point at a
 ticket QR code to get an admit/refuse verdict, **including with no internet**. CameraX + ML Kit,
-OkHttp, Keystore-encrypted storage. **No login** — a redeemed gate code is the only credential.
+OkHttp, Room on SQLCipher (per-event key wrapped by the Android Keystore). **No login** — a redeemed gate code is the only credential.
 Talks only to `passlify-core-service`. One of five side-by-side repos under
 `~/repo/passlify/`.
 
@@ -75,10 +75,14 @@ device, forever) → confirm the event + door, manifest downloads → scan → *
 (code revoked / gate closed) **blocks scanning** but keeps unsynced scans visible until closed.
 The contract lives in `../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md`.
 
-Done: scaffold, theme, scan pipeline, roster, the gate-code flow, live manifest/scan/batch/history.
+Done: scaffold, theme, scan pipeline, roster, the gate-code flow, live manifest/scan/batch/history,
+Room + SQLCipher event database (spec §8, `storage/GateStorage.kt`; database file + key deleted on
+close; 0.2.x encrypted files imported on upgrade).
 Debug builds can still open an event with a pasted organizer JWT (Server settings / `debug_jwt`).
-Next in this repo: Room + SQLCipher in place of the encrypted-file store (spec §8), WorkManager
-for sync while backgrounded.
+Next in this repo: WorkManager for sync while backgrounded.
+
+Storage tests that need SQLCipher/the Keystore are instrumented:
+`./gradlew :app:connectedDebugAndroidTest` with the `Passlify_Gate` emulator running.
 
 Port the tuned constants from `../passlify-admin-ui/src/features/events/checkin/useCheckIn.ts`
 (dedup 3500ms, cooldown 1400ms) — they were tuned at real doors. Don't re-derive them.

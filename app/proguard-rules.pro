@@ -11,3 +11,7 @@
 # ML Kit barcode scanning loads model classes reflectively.
 -keep class com.google.mlkit.** { *; }
 -dontwarn com.google.mlkit.**
+
+# SQLCipher's JNI layer calls back into these classes by name.
+-keep class net.zetetic.database.** { *; }
+-dontwarn net.zetetic.database.**

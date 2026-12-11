@@ -15,20 +15,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Encrypted-at-rest files for everything about the open event: the session (device token), the
- * manifest (the full guest list) and the scan queue.
+ * The **pre-database** store (0.2.x): one AES-256-GCM file per thing — `session.bin`, `manifest.bin`,
+ * `scans.bin` — under a Keystore key. Kept only so [GateStorage] can carry an open event across the
+ * app update into the database ([LegacyImport]), then [destroy] it. Nothing writes here any more
+ * except tests that fake an old install.
  *
- * AES-256-GCM with a non-exportable key in the **Android Keystore**; each file is
- * `iv(12) ‖ ciphertext+tag`, written to a temp file, fsynced and renamed, so a crash mid-write
- * leaves the previous version rather than half a queue. Files live in `noBackupFilesDir`, and the
- * manifest's backup rules exclude everything anyway — nothing here leaves the device.
- *
- * ⚠️ Interim storage. The spec's target is Room + SQLCipher (`GATE_APP_SPEC.md` §8), which also
- * gives O(1) lookups without holding the manifest in memory; this is the honest version that ships
- * now — encrypted, durable, wiped on close — for manifests up to tens of thousands of entries.
+ * Each file is `iv(12) ‖ ciphertext+tag`, written to a temp file, fsynced and renamed.
  */
 @Singleton
-class SecureStore @Inject constructor(@ApplicationContext context: Context) {
+class LegacyFileStore @Inject constructor(@ApplicationContext context: Context) {
 
     private val dir = File(context.noBackupFilesDir, "gate").apply { mkdirs() }
 
@@ -74,6 +69,17 @@ class SecureStore @Inject constructor(@ApplicationContext context: Context) {
         names.forEach { File(dir, it).delete(); File(dir, "$it.tmp").delete() }
     }
 
+    /** Any of the old files still on disk — i.e. this install was updated from the file store. */
+    fun hasAny(): Boolean = FILES.any { File(dir, it).isFile }
+
+    /** The files and their Keystore key, gone. */
+    @Synchronized
+    fun destroy() {
+        delete(*FILES.toTypedArray())
+        runCatching { KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS) }
+            .onFailure { Log.w(TAG, "keystore delete failed", it) }
+    }
+
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
@@ -88,13 +94,17 @@ class SecureStore @Inject constructor(@ApplicationContext context: Context) {
         }.generateKey()
     }
 
-    private companion object {
-        const val TAG = "SecureStore"
-        const val KEYSTORE = "AndroidKeyStore"
-        const val ALIAS = "passlify_gate_event_data"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val IV_BYTES = 12
-        const val TAG_BITS = 128
-        const val KEY_BITS = 256
+    companion object {
+        private const val TAG = "LegacyFileStore"
+        private const val KEYSTORE = "AndroidKeyStore"
+        private const val ALIAS = "passlify_gate_event_data"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val IV_BYTES = 12
+        private const val TAG_BITS = 128
+        private const val KEY_BITS = 256
+        const val SESSION = "session.bin"
+        const val MANIFEST = "manifest.bin"
+        const val SCANS = "scans.bin"
+        val FILES = listOf(SESSION, MANIFEST, SCANS)
     }
 }

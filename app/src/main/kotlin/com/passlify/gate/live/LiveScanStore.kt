@@ -22,7 +22,8 @@ import com.passlify.gate.session.AppScope
 import com.passlify.gate.session.Connectivity
 import com.passlify.gate.session.GateSession
 import com.passlify.gate.session.SessionStore
-import com.passlify.gate.storage.SecureStore
+import com.passlify.gate.storage.GateStorage
+import com.passlify.gate.storage.ScanRow
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,15 +34,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 /**
- * This device's scan log and its offline queue — one list, persisted encrypted, wiped on close.
+ * This device's scan log and its offline queue — one table (`scan_queue` in the SQLCipher event
+ * database, [GateStorage]), mirrored in memory for the UI, wiped on close.
  *
  * **Queue before you show green:** [recordAdmission] runs inside the scan pipeline, before the
- * provisional verdict exists, and writes the queue row to disk synchronously. If that write fails
- * it throws, and the pipeline turns the scan into "didn't complete" — never a green screen.
+ * provisional verdict exists, and commits the queue row **and** the manifest's local-use row in one
+ * fsynced transaction before it returns. If that fails it throws, and the pipeline turns the scan
+ * into "didn't complete" — never a green screen. Memory is updated only after the commit.
  *
  * Sync (`POST /scan/batch`, DEP-027) runs by itself on reconnect, every half minute while anything
  * is queued, and on "sync now". Idempotent on `clientScanId`, so a flaky connection can resend a
@@ -55,7 +56,7 @@ class LiveScanStore @Inject constructor(
     private val connectivity: Connectivity,
     private val identity: DeviceIdentity,
     private val clock: ServerClock,
-    private val store: SecureStore,
+    private val storage: GateStorage,
     private val scope: AppScope,
 ) : ScanRecorder, ScanJournal, SyncEngine {
 
@@ -67,7 +68,6 @@ class LiveScanStore @Inject constructor(
 
     /** What sync needs and the log doesn't show: the token to resend, the hash for the overlay. */
     private val queue = HashMap<String, Queued>()
-    private val confirmed = HashMap<String, Confirmed>()
 
     private val _state = MutableStateFlow(SyncState())
     override val state: StateFlow<SyncState> = _state.asStateFlow()
@@ -98,51 +98,56 @@ class LiveScanStore @Inject constructor(
     override fun recordAdmission(admission: Admission) {
         val hash = manifest.hashOf(admission.ticketId)
         synchronized(lock) {
-            queue[admission.scanId] = Queued(admission.qrToken, hash)
-            upsert(
+            val record = merged(
                 ScanRecord(
                     id = admission.scanId, at = admission.at, gate = admission.gate,
                     kind = ScanRecord.Kind.ADMITTED_OFFLINE, sync = SyncStatus.PENDING,
                 ),
             )
-            persistOrThrow()
+            val db = storage.db()
+            db.runInTransaction {
+                db.scans().put(ScanRow.from(record, admission.qrToken, hash))
+                hash?.let { manifest.markLocal(it, admission.at, admission.gate, confirmed = false) }
+            }
+            queue[admission.scanId] = Queued(admission.qrToken, hash)
+            show(record)
         }
-        hash?.let { manifest.markLocal(it, admission.at, admission.gate, confirmed = false) }
         recount()
     }
 
     override fun recordConfirmed(ticketId: String, gate: String?, at: Instant) {
         val hash = manifest.hashOf(ticketId) ?: return
-        manifest.markLocal(hash, at, gate, confirmed = true)
-        synchronized(lock) {
-            confirmed[hash] = Confirmed(at.toString(), gate)
-            persistQuietly()
-        }
+        runCatching { manifest.markLocal(hash, at, gate, confirmed = true) }
+            .onFailure { Log.e(TAG, "could not persist a confirmed admission", it) }
     }
 
     // --- ScanJournal -------------------------------------------------------------------------------
 
     override fun log(record: ScanRecord) {
         synchronized(lock) {
-            upsert(record)
-            persistQuietly()
+            val merged = merged(record)
+            val q = queue[record.id]
+            runCatching { storage.db().scans().put(ScanRow.from(merged, q?.qrToken, q?.hash)) }
+                .onFailure { Log.e(TAG, "could not persist scan log", it) }
+            show(merged)
+            prune()
         }
         recount()
         if (record.sync == SyncStatus.PENDING && connectivity.online.value) syncNow()
     }
 
     /** Same id → the queue row written by [recordAdmission] gains the display fields; its sync state wins. */
-    private fun upsert(record: ScanRecord) {
-        _records.update { list ->
-            val existing = list.firstOrNull { it.id == record.id }
-            val merged = if (existing == null) record else record.copy(sync = existing.sync, conflict = existing.conflict ?: record.conflict)
-            val rest = list.filter { it.id != record.id }
-            val all = (listOf(merged) + rest).sortedByDescending { it.at }
-            // Keep every queued row; cap the rest.
-            val pending = all.filter { it.sync == SyncStatus.PENDING }
-            val other = all.filter { it.sync != SyncStatus.PENDING }.take(KEEP)
-            (pending + other).sortedByDescending { it.at }
-        }
+    private fun merged(record: ScanRecord): ScanRecord {
+        val existing = _records.value.firstOrNull { it.id == record.id } ?: return record
+        return record.copy(sync = existing.sync, conflict = existing.conflict ?: record.conflict)
+    }
+
+    private fun show(record: ScanRecord) {
+        _records.update { list -> capped(listOf(record) + list.filter { it.id != record.id }, KEEP) }
+    }
+
+    private fun prune() {
+        runCatching { storage.existing()?.scans()?.prune(KEEP) }.onFailure { Log.w(TAG, "prune failed", it) }
     }
 
     // --- SyncEngine --------------------------------------------------------------------------------
@@ -215,7 +220,11 @@ class LiveScanStore @Inject constructor(
             // A settled row no longer needs its token — keep raw QR data on the device no longer
             // than the queue needs it.
             outcomes.filter { it !is BatchOutcome.Retry }.forEach { queue.remove(it.scanId) }
-            persistQuietly()
+            val settled = _records.value.filter { byId[it.id] != null && byId[it.id] !is BatchOutcome.Retry }
+            runCatching {
+                // Token cleared with the settle: raw QR data stays on the device no longer than the queue needs it.
+                storage.db().scans().putAll(settled.map { ScanRow.from(it, qrToken = null, entryHash = null) })
+            }.onFailure { Log.e(TAG, "could not persist sync results", it) }
             _state.update { it.copy(lastSyncedAt = Instant.now()) }
         }
     }
@@ -230,101 +239,44 @@ class LiveScanStore @Inject constructor(
         }
     }
 
-    /** Close-event wipe. */
+    /** Close-event wipe of what this holds in memory; the rows go with the database ([GateStorage.destroy]). */
     fun wipe() {
         syncJob?.cancel()
         synchronized(lock) {
             queue.clear()
-            confirmed.clear()
             _records.value = emptyList()
-            store.delete(FILE)
         }
         _state.value = SyncState()
     }
 
     // --- persistence -------------------------------------------------------------------------------
 
-    private fun persistOrThrow() {
-        store.writeText(FILE, JSON.encodeToString(Persisted.serializer(), snapshot()))
-    }
-
-    private fun persistQuietly() {
-        runCatching { persistOrThrow() }.onFailure { Log.e(TAG, "could not persist scan log", it) }
-    }
-
-    private fun snapshot() = Persisted(
-        records = _records.value.map { r ->
-            PRecord(
-                id = r.id, at = r.at.toString(), gate = r.gate, kind = r.kind.name, reason = r.reason?.name,
-                name = r.attendeeName, tier = r.tierName, serial = r.serialSuffix,
-                firstAt = r.firstUsedAt?.toString(), firstGate = r.firstGate, sync = r.sync.name,
-                conflictAt = r.conflict?.winnerAt?.toString(), conflictGate = r.conflict?.winnerGate,
-                qr = queue[r.id]?.qrToken, h = queue[r.id]?.hash,
-            )
-        },
-        confirmed = confirmed.toMap(),
-    )
-
     private fun load() {
-        val p = store.readText(FILE)?.let { runCatching { JSON.decodeFromString(Persisted.serializer(), it) }.getOrNull() } ?: return
-        val now = Instant.now()
-        _records.value = p.records.mapNotNull { r ->
-            runCatching {
-                if (r.qr != null) queue[r.id] = Queued(r.qr, r.h)
-                ScanRecord(
-                    id = r.id, at = Instant.parse(r.at), gate = r.gate, kind = ScanRecord.Kind.valueOf(r.kind),
-                    reason = r.reason?.let(DenyReason::valueOf), attendeeName = r.name, tierName = r.tier, serialSuffix = r.serial,
-                    firstUsedAt = r.firstAt?.let(Instant::parse), firstGate = r.firstGate, sync = SyncStatus.valueOf(r.sync),
-                    conflict = r.conflictAt?.let { Conflict(Instant.parse(it), r.conflictGate) },
-                )
-            }.getOrNull()
+        val rows = runCatching { storage.existing()?.scans()?.all() }
+            .onFailure { Log.e(TAG, "could not read scan log", it) }.getOrNull() ?: return
+        val records = rows.mapNotNull { r ->
+            runCatching { r.toRecord() }.getOrNull()?.also { if (r.qrToken != null) queue[r.clientScanId] = Queued(r.qrToken, r.entryHash) }
         }
-        confirmed.putAll(p.confirmed)
-        // Rebuild the manifest's local overlay, so a restart doesn't forget who this phone let in.
-        p.records.filter { it.h != null && it.kind == ScanRecord.Kind.ADMITTED_OFFLINE.name }.forEach {
-            manifest.markLocal(it.h!!, runCatching { Instant.parse(it.at) }.getOrDefault(now), it.gate, confirmed = false)
-        }
-        p.confirmed.forEach { (h, c) -> manifest.markLocal(h, runCatching { Instant.parse(c.at) }.getOrDefault(now), c.gate, confirmed = true) }
+        _records.value = capped(records, KEEP)
         recount()
     }
 
     private data class Queued(val qrToken: String, val hash: String?)
 
-    @Serializable
-    private data class Confirmed(val at: String, val gate: String? = null)
-
-    @Serializable
-    private data class Persisted(val records: List<PRecord>, val confirmed: Map<String, Confirmed> = emptyMap())
-
-    @Serializable
-    private data class PRecord(
-        val id: String,
-        val at: String,
-        val gate: String? = null,
-        val kind: String,
-        val reason: String? = null,
-        val name: String? = null,
-        val tier: String? = null,
-        val serial: String? = null,
-        val firstAt: String? = null,
-        val firstGate: String? = null,
-        val sync: String,
-        val conflictAt: String? = null,
-        val conflictGate: String? = null,
-        /** Raw QR token — only while the row is queued. */
-        val qr: String? = null,
-        /** Salted manifest hash, never the ticket id. */
-        val h: String? = null,
-    )
-
     private companion object {
         const val TAG = "LiveScanStore"
-        const val FILE = "scans.bin"
         const val KEEP = 200
         const val MAX_BATCH = 500
         const val MAX_GATE = 80
         const val RECONNECT_SETTLE_MS = 1_500L
         const val PERIODIC_MS = 30_000L
-        val JSON = Json { ignoreUnknownKeys = true }
     }
+}
+
+/** Newest first; every queued row, plus the newest [keep] of the rest. */
+internal fun capped(all: List<ScanRecord>, keep: Int = 200): List<ScanRecord> {
+    val sorted = all.sortedByDescending { it.at }
+    val pending = sorted.filter { it.sync == SyncStatus.PENDING }
+    val other = sorted.filter { it.sync != SyncStatus.PENDING }.take(keep)
+    return (pending + other).sortedByDescending { it.at }
 }

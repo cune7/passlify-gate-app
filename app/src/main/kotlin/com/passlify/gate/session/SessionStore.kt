@@ -5,7 +5,8 @@ import com.passlify.gate.domain.AccessLoss
 import com.passlify.gate.domain.GateCredential
 import com.passlify.gate.domain.GateEvent
 import com.passlify.gate.domain.GateGrant
-import com.passlify.gate.storage.SecureStore
+import com.passlify.gate.storage.GateStorage
+import com.passlify.gate.storage.SessionRow
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,14 +17,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 /**
  * The one event this device may scan, and the credential that lets it.
  *
  * Exactly one event at a time — that is the whole navigation model. The session is persisted
- * (encrypted, [SecureStore]) so an app restart mid-shift lands back on the scanner, not on the code
+ * (the SQLCipher event database, [GateStorage]) so an app restart mid-shift lands back on the scanner, not on the code
  * screen with a code that can never be redeemed again.
  *
  * Three states: no event (enter a code), an open event, and **access lost** — the organizer revoked
@@ -33,7 +32,7 @@ import kotlinx.serialization.json.Json
 @Singleton
 class SessionStore @Inject constructor(
     private val wiper: LocalDataWiper,
-    private val store: SecureStore,
+    private val storage: GateStorage,
     private val scope: AppScope,
     private val doors: DoorMemory,
 ) {
@@ -104,7 +103,8 @@ class SessionStore @Inject constructor(
     fun close() {
         expiryWatch?.cancel()
         wiper.wipe()
-        store.delete(FILE)
+        // Database file + key: the session, the guest list and the queue leave the device together.
+        storage.destroy()
         credential = null
         expiresAt = null
         _state.value = GateSession.None
@@ -134,94 +134,67 @@ class SessionStore @Inject constructor(
 
     private fun persist() {
         val s = _state.value
-        val record = when (s) {
+        val row = when (s) {
             GateSession.None -> return
-            is GateSession.Open -> Persisted.from(s.event, s.gate, s.gateLabel, s.scanning, null, credential, expiresAt)
-            is GateSession.AccessLost -> Persisted.from(s.event, s.gate, null, true, s.reason, credential, expiresAt)
+            is GateSession.Open -> sessionRow(s.event, s.gate, s.gateLabel, s.scanning, null, credential, expiresAt)
+            is GateSession.AccessLost -> sessionRow(s.event, s.gate, null, true, s.reason, credential, expiresAt)
         }
-        runCatching { store.writeText(FILE, JSON.encodeToString(Persisted.serializer(), record)) }
+        runCatching { storage.db().session().put(row) }
             .onFailure { Log.e(TAG, "could not persist session", it) }
     }
 
     private fun restore() {
-        val text = store.readText(FILE) ?: return
-        val p = runCatching { JSON.decodeFromString(Persisted.serializer(), text) }.getOrNull() ?: run {
-            store.delete(FILE)
-            return
-        }
-        credential = p.credential()
+        val p = runCatching { storage.existing()?.session()?.get() }
+            .onFailure { Log.e(TAG, "could not read session", it) }.getOrNull() ?: return
+        credential = credentialOf(p)
         expiresAt = p.expiresAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
-        val event = p.event()
+        val event = eventOf(p)
         _state.value = p.lost?.let { GateSession.AccessLost(event, p.gate, runCatching { AccessLoss.valueOf(it) }.getOrDefault(AccessLoss.INVALID)) }
             ?: GateSession.Open(event, p.gate, p.scanning, p.gateLabel, expiresAt, credential is GateCredential.DebugJwt)
         if (_state.value is GateSession.Open) watchExpiry()
     }
 
-    @Serializable
-    private data class Persisted(
-        val eventId: String,
-        val publicId: String? = null,
-        val name: String,
-        val startsAt: String? = null,
-        val endsAt: String? = null,
-        val venueName: String? = null,
-        val city: String? = null,
-        val status: String? = null,
-        val capacity: Int? = null,
-        val ticketsIssued: Int? = null,
-        val gate: String? = null,
-        val gateLabel: String? = null,
-        val scanning: Boolean = false,
-        val lost: String? = null,
-        val credentialType: String? = null,
-        val token: String? = null,
-        val expiresAt: String? = null,
-    ) {
-        fun event() = GateEvent(
-            id = eventId, publicId = publicId, name = name,
-            startsAt = startsAt?.let(Instant::parse), endsAt = endsAt?.let(Instant::parse),
-            venueName = venueName, city = city, status = status, capacity = capacity, ticketsIssued = ticketsIssued,
-        )
-
-        fun credential(): GateCredential? = when (credentialType) {
-            "device" -> token?.let(GateCredential::DeviceToken)
-            "jwt" -> token?.let(GateCredential::DebugJwt)
-            "demo" -> GateCredential.Demo
-            else -> null
-        }
-
-        companion object {
-            fun from(
-                e: GateEvent, gate: String?, gateLabel: String?, scanning: Boolean, lost: AccessLoss?,
-                c: GateCredential?, expiresAt: Instant?,
-            ) = Persisted(
-                eventId = e.id, publicId = e.publicId, name = e.name,
-                startsAt = e.startsAt?.toString(), endsAt = e.endsAt?.toString(),
-                venueName = e.venueName, city = e.city, status = e.status, capacity = e.capacity, ticketsIssued = e.ticketsIssued,
-                gate = gate, gateLabel = gateLabel, scanning = scanning, lost = lost?.name,
-                credentialType = when (c) {
-                    is GateCredential.DeviceToken -> "device"
-                    is GateCredential.DebugJwt -> "jwt"
-                    GateCredential.Demo -> "demo"
-                    null -> null
-                },
-                token = when (c) {
-                    is GateCredential.DeviceToken -> c.token
-                    is GateCredential.DebugJwt -> c.token
-                    else -> null
-                },
-                expiresAt = expiresAt?.toString(),
-            )
-        }
-    }
-
     private companion object {
         const val TAG = "SessionStore"
-        const val FILE = "session.bin"
         const val MAX_EXPIRY_POLL_MS = 60_000L
-        val JSON = Json { ignoreUnknownKeys = true }
     }
 }
+
+internal fun eventOf(p: SessionRow) = GateEvent(
+    id = p.eventId, publicId = p.publicId, name = p.name,
+    startsAt = p.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
+    endsAt = p.endsAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
+    venueName = p.venueName, city = p.city, status = p.status, capacity = p.capacity, ticketsIssued = p.ticketsIssued,
+)
+
+internal fun credentialOf(p: SessionRow): GateCredential? = when (p.credentialType) {
+    "device" -> p.token?.let(GateCredential::DeviceToken)
+    "jwt" -> p.token?.let(GateCredential::DebugJwt)
+    "demo" -> GateCredential.Demo
+    else -> null
+}
+
+internal fun sessionRow(
+    e: GateEvent, gate: String?, gateLabel: String?, scanning: Boolean, lost: AccessLoss?,
+    c: GateCredential?, expiresAt: Instant?,
+) = SessionRow(
+    eventId = e.id, publicId = e.publicId, name = e.name,
+    startsAt = e.startsAt?.toString(), endsAt = e.endsAt?.toString(),
+    venueName = e.venueName, city = e.city, status = e.status, capacity = e.capacity, ticketsIssued = e.ticketsIssued,
+    gate = gate, gateLabel = gateLabel, scanning = scanning, lost = lost?.name,
+    credentialType = when (c) {
+        is GateCredential.DeviceToken -> "device"
+        is GateCredential.DebugJwt -> "jwt"
+        GateCredential.Demo -> "demo"
+        null -> null
+    },
+    token = when (c) {
+        is GateCredential.DeviceToken -> c.token
+        is GateCredential.DebugJwt -> c.token
+        else -> null
+    },
+    expiresAt = expiresAt?.toString(),
+)
 
 /**
  * The door pre-filled on the setup screen: the one remembered for the event (an empty memory means the

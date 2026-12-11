@@ -15,7 +15,10 @@ import com.passlify.gate.session.AppScope
 import com.passlify.gate.session.Connectivity
 import com.passlify.gate.session.GateSession
 import com.passlify.gate.session.SessionStore
-import com.passlify.gate.storage.SecureStore
+import com.passlify.gate.storage.GateStorage
+import com.passlify.gate.storage.LocalUseRow
+import com.passlify.gate.storage.ManifestEntryRow
+import com.passlify.gate.storage.ManifestMetaRow
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -33,15 +36,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 /**
  * The downloaded manifest (DEP-026): the offline allowlist **and** the roster.
  *
  * Keyed by `base64url(SHA-256(uuid16 ‖ salt32))` — a ticket id is hashed on the way in and never
- * stored. Held in memory for O(1) lookups on the scan path, persisted encrypted ([SecureStore]) so
- * a restart mid-shift doesn't need the network, and wiped on close.
+ * stored. Lives in the SQLCipher event database ([GateStorage], table `manifest_entry`): every scan
+ * is one primary-key lookup there, so a restart mid-shift doesn't need the network, and the whole
+ * thing is wiped on close. [all] (the roster, the status bar counts) is served from a snapshot
+ * cached in memory and dropped whenever a download changes the table.
  *
  * This device's own admissions live in an overlay ([markLocal]) rather than in the entries: a delta
  * refresh replaces entries wholesale, and must not erase the fact that this phone let someone in a
@@ -51,7 +54,7 @@ import kotlinx.serialization.json.Json
 class LiveTicketManifest @Inject constructor(
     private val api: GateApiClient,
     private val session: SessionStore,
-    private val store: SecureStore,
+    private val storage: GateStorage,
     private val connectivity: Connectivity,
     private val scope: AppScope,
 ) : TicketManifest, ManifestSync {
@@ -60,7 +63,10 @@ class LiveTicketManifest @Inject constructor(
     @Volatile private var version: Long? = null
     @Volatile private var salt: String? = null
     @Volatile private var hasher: ManifestHasher? = null
-    private val entries = ConcurrentHashMap<String, ManifestEntry>()
+    @Volatile private var count = 0
+
+    /** The roster snapshot for [all]; `null` = re-read from the database on next use. */
+    @Volatile private var cache: List<ManifestEntry>? = null
     private val overlay = ConcurrentHashMap<String, LocalUse>()
 
     private val _state = MutableStateFlow<ManifestState>(ManifestState.Idle)
@@ -93,16 +99,27 @@ class LiveTicketManifest @Inject constructor(
 
     override fun lookup(ticketId: String): ManifestEntry? {
         val h = hashOf(ticketId) ?: return null
-        return entries[h]?.withOverlay()
+        return storage.existing()?.manifest()?.entry(h)?.toDomain()?.withOverlay()
     }
 
-    override fun all(): List<ManifestEntry> = entries.values.map { it.withOverlay() }
+    override fun all(): List<ManifestEntry> {
+        if (hasher == null) return emptyList()
+        val base = cache ?: (storage.existing()?.manifest()?.entries().orEmpty().map(ManifestEntryRow::toDomain)).also { cache = it }
+        return base.map { it.withOverlay() }
+    }
 
     fun hashOf(ticketId: String): String? = hasher?.hash(ticketId)
 
-    /** Record that this device admitted [hash]; [confirmed] when the server said ALLOWED online. */
+    /**
+     * Record that this device admitted [hash]; [confirmed] when the server said ALLOWED online.
+     * Written to the database (throws on failure — the admission path runs it inside the queue
+     * row's transaction), then to the in-memory overlay.
+     */
     fun markLocal(hash: String, at: Instant, gate: String?, confirmed: Boolean) {
-        overlay.merge(hash, LocalUse(at, gate, confirmed)) { old, new -> if (new.confirmed && !old.confirmed) new else old }
+        val merged = mergeLocalUse(overlay[hash], LocalUse(at, gate, confirmed))
+        if (merged == overlay[hash]) return
+        storage.db().manifest().putLocalUse(LocalUseRow(hash, merged.at.toString(), merged.gate, merged.confirmed))
+        overlay[hash] = merged
     }
 
     private fun ManifestEntry.withOverlay(): ManifestEntry {
@@ -123,7 +140,7 @@ class LiveTicketManifest @Inject constructor(
     private suspend fun refreshNow() = mutex.withLock {
         val open = session.state.value as? GateSession.Open ?: return@withLock
         if (open.event.id != eventId) reset(open.event.id)
-        if (entries.isEmpty()) _state.value = ManifestState.Downloading
+        if (count == 0) _state.value = ManifestState.Downloading
 
         var since = version
         repeat(2) { // a 409 earns exactly one full retry
@@ -166,117 +183,91 @@ class LiveTicketManifest @Inject constructor(
     }
 
     private suspend fun apply(snap: ManifestSnapshot) {
-        if (snap.full) entries.clear()
-        snap.removed.forEach(entries::remove)
-        snap.entries.forEach { entries[it.id] = it }
+        val held = withContext(Dispatchers.IO) {
+            val dao = storage.db().manifest()
+            dao.apply(
+                meta = ManifestMetaRow(eventId = snap.eventId, version = snap.version, salt = snap.salt, fetchedAt = Instant.now().toString()),
+                full = snap.full,
+                removed = snap.removed,
+                entries = snap.entries.map(ManifestEntryRow::from),
+            )
+            dao.count()
+        }
+        // Committed: only now does the scan path see the new version (and, for a new salt, new hashes).
+        cache = null
+        count = held
         version = snap.version
         if (salt != snap.salt) {
             salt = snap.salt
             hasher = ManifestHasher.fromWire(snap.salt)
         }
-        Log.i(TAG, "manifest v${snap.version} ${if (snap.full) "full" else "delta"}: ${snap.entries.size} entries, ${snap.removed.size} removed → ${entries.size} held")
-        _state.value = ManifestState.Ready(version, entries.size, Instant.now())
-        withContext(Dispatchers.IO) { persist() }
+        Log.i(TAG, "manifest v${snap.version} ${if (snap.full) "full" else "delta"}: ${snap.entries.size} entries, ${snap.removed.size} removed → $held held")
+        _state.value = ManifestState.Ready(version, held, Instant.now())
     }
 
     private fun fail(offline: Boolean) {
-        _state.value = if (entries.isNotEmpty()) {
-            // Keep scanning against what we have; say it may be stale only where it matters.
-            ManifestState.Failed(entries.size, offline)
-        } else {
-            ManifestState.Failed(0, offline)
-        }
+        // Keep scanning against what we have; say it may be stale only where it matters.
+        _state.value = ManifestState.Failed(count, offline)
     }
 
     private fun reset(newEventId: String) {
-        entries.clear()
+        runCatching { storage.existing()?.manifest()?.clearAll() }.onFailure { Log.e(TAG, "could not clear manifest", it) }
+        clearMemory()
+        eventId = newEventId
+    }
+
+    private fun clearMemory() {
+        cache = null
+        count = 0
         overlay.clear()
         version = null
         salt = null
         hasher = null
-        eventId = newEventId
     }
 
-    /** Close-event wipe: the guest list leaves the device now, not on a timer. */
+    /** Close-event wipe of what this holds in memory; the rows go with the database ([GateStorage.destroy]). */
     fun wipe() {
         poll?.cancel()
-        reset(newEventId = "")
+        clearMemory()
         eventId = null
-        store.delete(FILE)
         _state.value = ManifestState.Idle
     }
 
     // --- persistence -------------------------------------------------------------------------------
 
-    private fun persist() {
-        val id = eventId ?: return
-        val s = salt ?: return
-        val p = Persisted(id, version, s, entries.values.map(PEntry::from))
-        runCatching { store.writeText(FILE, JSON.encodeToString(Persisted.serializer(), p)) }
-            .onFailure { Log.e(TAG, "could not persist manifest", it) }
-    }
-
     private fun load() {
-        val open = session.state.value
-        val wanted = when (open) {
+        val wanted = when (val open = session.state.value) {
             is GateSession.Open -> open.event.id
             is GateSession.AccessLost -> open.event.id
             GateSession.None -> null
         }
-        val text = store.readText(FILE) ?: return
-        val p = runCatching { JSON.decodeFromString(Persisted.serializer(), text) }.getOrNull()
-        if (p == null || p.eventId != wanted) {
+        val dao = runCatching { storage.existing()?.manifest() }.onFailure { Log.e(TAG, "could not open manifest", it) }.getOrNull() ?: return
+        val meta = dao.meta() ?: return
+        if (meta.eventId != wanted) {
             // A manifest for an event we no longer hold a session for is exactly the orphaned guest
             // list the wipe-on-close rule exists to prevent.
-            store.delete(FILE)
+            dao.clearAll()
             return
         }
-        eventId = p.eventId
-        version = p.version
-        salt = p.salt
-        hasher = ManifestHasher.fromWire(p.salt)
-        p.entries.forEach { entries[it.h] = it.toDomain() }
-        _state.value = ManifestState.Ready(version, entries.size, Instant.now())
+        eventId = meta.eventId
+        version = meta.version
+        salt = meta.salt
+        hasher = ManifestHasher.fromWire(meta.salt)
+        count = dao.count()
+        dao.localUses().forEach { overlay[it.entryHash] = LocalUse(parseOr(it.at), it.gate, it.confirmed) }
+        _state.value = ManifestState.Ready(version, count, Instant.now())
     }
 
-    private data class LocalUse(val at: Instant, val gate: String?, val confirmed: Boolean)
+    private fun parseOr(at: String) = runCatching { Instant.parse(at) }.getOrDefault(Instant.now())
 
-    @Serializable
-    private data class Persisted(val eventId: String, val version: Long?, val salt: String, val entries: List<PEntry>)
-
-    @Serializable
-    private data class PEntry(
-        val h: String,
-        val tt: String,
-        val tn: String,
-        val s: String,
-        val n: String? = null,
-        val sn: String? = null,
-        val vf: String? = null,
-        val vu: String? = null,
-        val u: String? = null,
-        val ug: String? = null,
-    ) {
-        fun toDomain() = ManifestEntry(
-            id = h, ticketTypeId = tt, ticketTypeName = tn,
-            status = runCatching { TicketStatus.valueOf(s) }.getOrDefault(TicketStatus.VOID),
-            attendeeName = n, serialSuffix = sn,
-            validFrom = vf?.let(Instant::parse), validUntil = vu?.let(Instant::parse),
-            serverUsedAt = u?.let(Instant::parse), serverUsedGate = ug,
-        )
-
-        companion object {
-            fun from(e: ManifestEntry) = PEntry(
-                h = e.id, tt = e.ticketTypeId, tn = e.ticketTypeName, s = e.status.name, n = e.attendeeName, sn = e.serialSuffix,
-                vf = e.validFrom?.toString(), vu = e.validUntil?.toString(), u = e.serverUsedAt?.toString(), ug = e.serverUsedGate,
-            )
-        }
-    }
+    internal data class LocalUse(val at: Instant, val gate: String?, val confirmed: Boolean)
 
     private companion object {
         const val TAG = "LiveManifest"
-        const val FILE = "manifest.bin"
         const val POLL_MS = 60_000L
-        val JSON = Json { ignoreUnknownKeys = true }
     }
 }
+
+/** A server-confirmed admission replaces a provisional one; otherwise the first admission stands. */
+internal fun mergeLocalUse(old: LiveTicketManifest.LocalUse?, new: LiveTicketManifest.LocalUse): LiveTicketManifest.LocalUse =
+    if (old == null || (new.confirmed && !old.confirmed)) new else old
