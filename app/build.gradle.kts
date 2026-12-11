@@ -20,8 +20,8 @@ android {
         applicationId = "com.passlify.gate"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         // The backend. Release: the production API (a placeholder until production is deployed).
         // Debug overrides it below and lets the hidden Server settings change it at runtime.
