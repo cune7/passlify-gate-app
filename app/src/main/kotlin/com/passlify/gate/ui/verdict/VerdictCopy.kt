@@ -27,4 +27,5 @@ fun DenyReason.copy(): DenyCopy = when (this) {
     DenyReason.NOT_FOUND -> DenyCopy(R.string.deny_not_found, R.string.deny_not_found_detail, Icons.Rounded.SearchOff)
     DenyReason.OUTSIDE_VALIDITY -> DenyCopy(R.string.deny_outside_validity, R.string.deny_outside_validity_detail, Icons.Rounded.Schedule)
     DenyReason.NOT_A_TICKET -> DenyCopy(R.string.deny_not_a_ticket, R.string.deny_not_a_ticket_detail, Icons.Rounded.QrCode2)
+    DenyReason.NOT_CURRENT_QR -> DenyCopy(R.string.deny_not_current_qr, R.string.deny_not_current_qr_detail, Icons.Rounded.GppBad)
 }

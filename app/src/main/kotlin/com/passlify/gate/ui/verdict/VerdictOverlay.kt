@@ -117,8 +117,9 @@ fun VerdictOverlay(
             // The badge is what survives if amber and green don't read apart at a glance.
             badge = Icons.Rounded.CloudOff,
             word = stringResource(R.string.verdict_word_provisional),
-            action = stringResource(R.string.verdict_provisional),
-            detail = stringResource(R.string.verdict_provisional_note),
+            // SEC-G-01: no tokenHash in the manifest (older backend) — on the list, but not proven genuine.
+            action = stringResource(if (verdict.verified) R.string.verdict_provisional else R.string.verdict_provisional_unverified),
+            detail = stringResource(if (verdict.verified) R.string.verdict_provisional_note else R.string.verdict_provisional_unverified_note),
             detailIcon = Icons.Rounded.CloudOff,
             ticket = verdict.ticket,
         )

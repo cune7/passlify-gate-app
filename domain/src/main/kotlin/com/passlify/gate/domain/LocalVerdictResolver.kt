@@ -62,6 +62,18 @@ class LocalVerdictResolver(
             serialSuffix = entry.serialSuffix ?: token.serialSuffix,
         )
 
+        // 4. SEC-G-01: is this QR the ticket's current genuine token? A ticket id is not a secret (it
+        //    is readable in every QR, PDF link and wallet pass), so membership alone proves nothing.
+        //    Without a tokenHash (older backend) we fall through and flag the admission unverified.
+        val verified = entry.tokenHash?.let { expected ->
+            val actual = manifest.tokenHash(token.raw)
+            if (actual == null || !TokenHasher.matches(expected, actual)) {
+                // Name and tier stay off a forgery's red screen: only the serial, for the dispute.
+                return LocalDecision.Decided(Verdict.Denied(DenyReason.NOT_CURRENT_QR, identity.copy(serialSuffix = entry.serialSuffix ?: token.serialSuffix)))
+            }
+            true
+        } ?: false
+
         return LocalDecision.Decided(
             when {
                 entry.status == TicketStatus.VOID ->
@@ -76,7 +88,7 @@ class LocalVerdictResolver(
                 isOutsideValidity(entry, now, eventValidFrom, eventValidUntil) ->
                     Verdict.Denied(DenyReason.OUTSIDE_VALIDITY, ticket)
 
-                else -> Verdict.AllowedProvisional(ticket)
+                else -> Verdict.AllowedProvisional(ticket, verified = verified)
             },
         )
     }

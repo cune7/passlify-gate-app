@@ -74,6 +74,7 @@ object ManifestMapper {
             validFrom = type?.validFrom.toInstantOrNull(),
             validUntil = type?.validUntil.toInstantOrNull(),
             serverUsedAt = u.toInstantOrNull(),
+            tokenHash = tokenHash?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
         )
     }
 }

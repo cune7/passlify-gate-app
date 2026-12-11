@@ -9,6 +9,7 @@ import com.passlify.gate.domain.ManifestEntry
 import com.passlify.gate.domain.ManifestHasher
 import com.passlify.gate.domain.TicketManifest
 import com.passlify.gate.domain.TicketStatus
+import com.passlify.gate.domain.TokenHasher
 import com.passlify.gate.scan.ManifestState
 import com.passlify.gate.scan.ManifestSync
 import com.passlify.gate.session.AppScope
@@ -109,6 +110,9 @@ class LiveTicketManifest @Inject constructor(
     }
 
     fun hashOf(ticketId: String): String? = hasher?.hash(ticketId)
+
+    /** SEC-G-01: same per-event salt as the entry key, as sent on the wire. */
+    override fun tokenHash(rawQr: String): String? = salt?.let { TokenHasher.hash(it, rawQr) }
 
     /**
      * Record that this device admitted [hash]; [confirmed] when the server said ALLOWED online.

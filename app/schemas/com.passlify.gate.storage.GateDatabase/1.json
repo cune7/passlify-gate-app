@@ -1,0 +1,390 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "825da6764dc630ffe4644effd586380a",
+    "entities": [
+      {
+        "tableName": "session",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `eventId` TEXT NOT NULL, `publicId` TEXT, `name` TEXT NOT NULL, `startsAt` TEXT, `endsAt` TEXT, `venueName` TEXT, `city` TEXT, `status` TEXT, `capacity` INTEGER, `ticketsIssued` INTEGER, `gate` TEXT, `gateLabel` TEXT, `scanning` INTEGER NOT NULL, `lost` TEXT, `credentialType` TEXT, `token` TEXT, `expiresAt` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventId",
+            "columnName": "eventId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "publicId",
+            "columnName": "publicId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startsAt",
+            "columnName": "startsAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "endsAt",
+            "columnName": "endsAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "venueName",
+            "columnName": "venueName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "city",
+            "columnName": "city",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "capacity",
+            "columnName": "capacity",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "ticketsIssued",
+            "columnName": "ticketsIssued",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "gate",
+            "columnName": "gate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "gateLabel",
+            "columnName": "gateLabel",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "scanning",
+            "columnName": "scanning",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lost",
+            "columnName": "lost",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "credentialType",
+            "columnName": "credentialType",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "token",
+            "columnName": "token",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "expiresAt",
+            "columnName": "expiresAt",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "manifest_meta",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `eventId` TEXT NOT NULL, `version` INTEGER, `salt` TEXT NOT NULL, `fetchedAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventId",
+            "columnName": "eventId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "salt",
+            "columnName": "salt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fetchedAt",
+            "columnName": "fetchedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "manifest_entry",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`entryHash` TEXT NOT NULL, `ticketTypeId` TEXT NOT NULL, `ticketTypeName` TEXT NOT NULL, `status` TEXT NOT NULL, `attendeeName` TEXT, `serialSuffix` TEXT, `validFrom` TEXT, `validUntil` TEXT, `serverUsedAt` TEXT, `serverUsedGate` TEXT, PRIMARY KEY(`entryHash`))",
+        "fields": [
+          {
+            "fieldPath": "entryHash",
+            "columnName": "entryHash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ticketTypeId",
+            "columnName": "ticketTypeId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ticketTypeName",
+            "columnName": "ticketTypeName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attendeeName",
+            "columnName": "attendeeName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "serialSuffix",
+            "columnName": "serialSuffix",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "validFrom",
+            "columnName": "validFrom",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "validUntil",
+            "columnName": "validUntil",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "serverUsedAt",
+            "columnName": "serverUsedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "serverUsedGate",
+            "columnName": "serverUsedGate",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "entryHash"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_manifest_entry_ticketTypeId",
+            "unique": false,
+            "columnNames": [
+              "ticketTypeId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_manifest_entry_ticketTypeId` ON `${TABLE_NAME}` (`ticketTypeId`)"
+          },
+          {
+            "name": "index_manifest_entry_attendeeName",
+            "unique": false,
+            "columnNames": [
+              "attendeeName"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_manifest_entry_attendeeName` ON `${TABLE_NAME}` (`attendeeName`)"
+          }
+        ]
+      },
+      {
+        "tableName": "local_use",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`entryHash` TEXT NOT NULL, `at` TEXT NOT NULL, `gate` TEXT, `confirmed` INTEGER NOT NULL, PRIMARY KEY(`entryHash`))",
+        "fields": [
+          {
+            "fieldPath": "entryHash",
+            "columnName": "entryHash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "at",
+            "columnName": "at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gate",
+            "columnName": "gate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "confirmed",
+            "columnName": "confirmed",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "entryHash"
+          ]
+        }
+      },
+      {
+        "tableName": "scan_queue",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`clientScanId` TEXT NOT NULL, `scannedAt` TEXT NOT NULL, `scannedAtMs` INTEGER NOT NULL, `gate` TEXT, `kind` TEXT NOT NULL, `reason` TEXT, `attendeeName` TEXT, `tierName` TEXT, `serialSuffix` TEXT, `firstUsedAt` TEXT, `firstGate` TEXT, `sync` TEXT NOT NULL, `conflictAt` TEXT, `conflictGate` TEXT, `qrToken` TEXT, `entryHash` TEXT, PRIMARY KEY(`clientScanId`))",
+        "fields": [
+          {
+            "fieldPath": "clientScanId",
+            "columnName": "clientScanId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scannedAt",
+            "columnName": "scannedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scannedAtMs",
+            "columnName": "scannedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gate",
+            "columnName": "gate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "attendeeName",
+            "columnName": "attendeeName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "tierName",
+            "columnName": "tierName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "serialSuffix",
+            "columnName": "serialSuffix",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "firstUsedAt",
+            "columnName": "firstUsedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "firstGate",
+            "columnName": "firstGate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync",
+            "columnName": "sync",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conflictAt",
+            "columnName": "conflictAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "conflictGate",
+            "columnName": "conflictGate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "qrToken",
+            "columnName": "qrToken",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "entryHash",
+            "columnName": "entryHash",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "clientScanId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_scan_queue_sync_scannedAtMs",
+            "unique": false,
+            "columnNames": [
+              "sync",
+              "scannedAtMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_scan_queue_sync_scannedAtMs` ON `${TABLE_NAME}` (`sync`, `scannedAtMs`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '825da6764dc630ffe4644effd586380a')"
+    ]
+  }
+}

@@ -205,6 +205,7 @@ class DemoDataset(val now: Instant = Instant.now().truncatedTo(ChronoUnit.SECOND
         rec(33.2, ScanRecord.Kind.REFUSED, take(voided), DenyReason.VOID)
         rec(30.4, ScanRecord.Kind.REFUSED, reason = DenyReason.NOT_A_TICKET)
         rec(28.9, ScanRecord.Kind.REFUSED, reason = DenyReason.BAD_SIGNATURE)
+        rec(27.4, ScanRecord.Kind.REFUSED, reason = DenyReason.NOT_CURRENT_QR)
 
         // 25 → 14 minutes ago: still online. The earlier outage's sync surfaced one conflict:
         // this phone admitted someone offline whom Glavni ulaz B had admitted 2 minutes earlier.

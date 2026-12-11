@@ -35,6 +35,7 @@ fun manifestEntry(
     serverUsedGate: String? = null,
     localUsedAt: Instant? = null,
     localUsedGate: String? = null,
+    tokenHash: String? = null,
 ) = ManifestEntry(
     id = id,
     ticketTypeId = ticketTypeId,
@@ -48,4 +49,5 @@ fun manifestEntry(
     serverUsedGate = serverUsedGate,
     localUsedAt = localUsedAt,
     localUsedGate = localUsedGate,
+    tokenHash = tokenHash,
 )

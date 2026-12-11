@@ -99,10 +99,10 @@ class GateStorage @Inject constructor(
             // The scan path is synchronous by contract — see GateDatabase.
             .allowMainThreadQueries()
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-            // One event per database and no migrations: a schema bump drops the tables. Safe only
-            // because updates mid-event are carried by an explicit Migration when a version changes
-            // with data that must survive — add one then (KNOWN_GAPS).
-            .fallbackToDestructiveMigration(dropAllTables = true)
+            // Upgrades go through real migrations — an update mid-event must keep the unsynced queue.
+            // Only a downgrade (never shipped) may drop the tables.
+            .addMigrations(*GateMigrations.ALL)
+            .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
             .addCallback(
                 object : RoomDatabase.Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {

@@ -17,8 +17,14 @@ sealed interface Verdict {
     /** Server-confirmed. The ticket is locked USED. Final. */
     data class Allowed(override val ticket: ScannedTicket) : Verdict
 
-    /** Decided locally against the manifest. Admitted, pending sync. */
-    data class AllowedProvisional(override val ticket: ScannedTicket) : Verdict
+    /**
+     * Decided locally against the manifest. Admitted, pending sync.
+     *
+     * [verified] is `false` when the manifest carried no `tokenHash` for this ticket (an older
+     * backend): the ticket is on the list, but whether this QR is its genuine current code could not
+     * be checked offline (SEC-G-01). The UI says so.
+     */
+    data class AllowedProvisional(override val ticket: ScannedTicket, val verified: Boolean = true) : Verdict
 
     /** Refused — locally or by the server. */
     data class Denied(

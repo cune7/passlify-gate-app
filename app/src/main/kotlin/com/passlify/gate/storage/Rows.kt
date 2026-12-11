@@ -78,13 +78,15 @@ data class ManifestEntryRow(
     val validUntil: String? = null,
     val serverUsedAt: String? = null,
     val serverUsedGate: String? = null,
+    /** SEC-G-01: hex SHA-256 of `salt:currentQrToken`; null from an older backend. Added in schema v2. */
+    val tokenHash: String? = null,
 ) {
     fun toDomain() = ManifestEntry(
         id = entryHash, ticketTypeId = ticketTypeId, ticketTypeName = ticketTypeName,
         status = runCatching { TicketStatus.valueOf(status) }.getOrDefault(TicketStatus.VOID),
         attendeeName = attendeeName, serialSuffix = serialSuffix,
         validFrom = validFrom.instant(), validUntil = validUntil.instant(),
-        serverUsedAt = serverUsedAt.instant(), serverUsedGate = serverUsedGate,
+        serverUsedAt = serverUsedAt.instant(), serverUsedGate = serverUsedGate, tokenHash = tokenHash,
     )
 
     companion object {
@@ -92,7 +94,7 @@ data class ManifestEntryRow(
             entryHash = e.id, ticketTypeId = e.ticketTypeId, ticketTypeName = e.ticketTypeName, status = e.status.name,
             attendeeName = e.attendeeName, serialSuffix = e.serialSuffix,
             validFrom = e.validFrom?.toString(), validUntil = e.validUntil?.toString(),
-            serverUsedAt = e.serverUsedAt?.toString(), serverUsedGate = e.serverUsedGate,
+            serverUsedAt = e.serverUsedAt?.toString(), serverUsedGate = e.serverUsedGate, tokenHash = e.tokenHash,
         )
     }
 }

@@ -19,8 +19,15 @@ enum class DenyReason {
 
     /** Client-only. Not a Passlify QR token. */
     NOT_A_TICKET,
+
+    /**
+     * Client-only (SEC-G-01). The ticket is on the guest list but this QR is not its current code:
+     * forged (a real ticket id with an invented signature), or replaced by a transfer / re-issue.
+     * Decided offline from the manifest's `tokenHash`; online the server says [BAD_SIGNATURE].
+     */
+    NOT_CURRENT_QR,
     ;
 
     /** True when the backend can also produce this reason (i.e. it exists in `ScanDenyReason`). */
-    val isServerReason: Boolean get() = this != NOT_A_TICKET
+    val isServerReason: Boolean get() = this != NOT_A_TICKET && this != NOT_CURRENT_QR
 }

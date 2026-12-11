@@ -17,13 +17,14 @@ import androidx.room.Upsert
  * on disk before the verdict exists), so the database allows main-thread queries. Every hot-path
  * statement is a primary-key read or a one-row write.
  *
- * No migrations: the database lives for one event and is destroyed on close. A schema change bumps
- * [version] and a mismatched database is dropped — see [GateStorage] for why that is safe.
+ * **Migrations are real** ([GateMigrations]): the database lives for one event, but an app update can
+ * land mid-event with an unsynced queue in it, and that queue must survive. Every [version] bump
+ * ships a Migration and an exported schema (`app/schemas/`).
  */
 @Database(
     entities = [SessionRow::class, ManifestMetaRow::class, ManifestEntryRow::class, LocalUseRow::class, ScanRow::class],
-    version = 1,
-    exportSchema = false,
+    version = 2,
+    exportSchema = true,
 )
 abstract class GateDatabase : RoomDatabase() {
     abstract fun session(): SessionDao

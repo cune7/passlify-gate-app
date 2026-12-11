@@ -30,6 +30,11 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    sourceSets {
+        // The exported Room schemas, so MigrationTestHelper can build v1 databases on the device.
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -62,6 +67,11 @@ android {
 
 kotlin {
     jvmToolchain(17)
+}
+
+// Room schema history (GateDatabase.exportSchema): what the migration test opens old versions from.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -114,6 +124,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.room.testing)
 }
 
 tasks.withType<Test>().configureEach {

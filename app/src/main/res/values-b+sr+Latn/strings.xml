@@ -59,6 +59,8 @@
     <string name="verdict_allowed_note">Potvrđeno na serveru</string>
     <string name="verdict_provisional">Pusti unutra</string>
     <string name="verdict_provisional_note">Van mreže · pušteno po spisku karata, biće sinhronizovano</string>
+    <string name="verdict_provisional_unverified">Pusti unutra · QR nije proveren</string>
+    <string name="verdict_provisional_unverified_note">Van mreže · na spisku karata, ali sam QR nije mogao da se proveri · biće sinhronizovano</string>
 
     <string name="deny_already_used">Već skenirana</string>
     <string name="deny_already_used_detail">Prvi put: %1$s, %2$s · %3$s</string>
@@ -70,6 +72,8 @@
     <string name="deny_wrong_event_detail">Ova karta je za drugi događaj.</string>
     <string name="deny_bad_signature">Nije Passlify karta</string>
     <string name="deny_bad_signature_detail">Lažan ili oštećen kod.</string>
+    <string name="deny_not_current_qr">Nije važeći kod ove karte</string>
+    <string name="deny_not_current_qr_detail">Lažan kod, ili je karta prenesena ili ponovo izdata. Zatražite najnoviju kartu.</string>
     <string name="deny_not_found">Nepoznata karta</string>
     <string name="deny_not_found_detail">Nije izdata za ovaj događaj.</string>
     <string name="deny_outside_validity">Sada ne važi</string>

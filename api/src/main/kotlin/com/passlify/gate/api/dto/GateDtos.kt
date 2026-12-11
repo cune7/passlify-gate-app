@@ -50,6 +50,12 @@ data class ManifestEntryDto(
     val n: String? = null,
     /** `usedAt` when already USED server-side. */
     val u: String? = null,
+    /**
+     * SEC-G-01: `lowercase_hex(SHA-256(salt + ":" + currentQrToken))` — proves offline that a scanned
+     * QR is this ticket's genuine current token. Optional: an older backend omits it, and offline
+     * admission then still works but is flagged unverified.
+     */
+    val tokenHash: String? = null,
 )
 
 // --- DEP-027: POST /scan/batch -------------------------------------------------------------------

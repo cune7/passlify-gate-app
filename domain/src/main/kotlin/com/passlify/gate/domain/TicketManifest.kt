@@ -25,6 +25,12 @@ interface TicketManifest {
      */
     fun all(): List<ManifestEntry>
 
+    /**
+     * SEC-G-01: the hash a manifest entry's [ManifestEntry.tokenHash] must equal for [rawQr] to be the
+     * ticket's current genuine token ([TokenHasher]). `null` when no salt is loaded.
+     */
+    fun tokenHash(rawQr: String): String? = null
+
     companion object {
         /** No manifest downloaded — the app is in DEGRADED mode and must go to the server. */
         val Unavailable = object : TicketManifest {
@@ -61,6 +67,11 @@ data class ManifestEntry(
     /** Set by *this device* when it admitted the holder. */
     val localUsedAt: Instant? = null,
     val localUsedGate: String? = null,
+    /**
+     * SEC-G-01: `hex(SHA-256(salt + ":" + currentQrToken))` ([TokenHasher]). `null` when the backend
+     * did not send one — offline admission then still works but is flagged *unverified*.
+     */
+    val tokenHash: String? = null,
 ) {
     /** The moment this ticket was admitted, from whichever source knows. */
     val usedAt: Instant? get() = serverUsedAt ?: localUsedAt

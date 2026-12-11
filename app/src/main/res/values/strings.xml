@@ -57,6 +57,8 @@
     <string name="verdict_allowed_note">Confirmed by the server</string>
     <string name="verdict_provisional">Let them in</string>
     <string name="verdict_provisional_note">Offline · admitted from the ticket list, will sync</string>
+    <string name="verdict_provisional_unverified">Let them in · QR not verified</string>
+    <string name="verdict_provisional_unverified_note">Offline · on the ticket list, but the QR itself could not be checked · will sync</string>
 
     <string name="deny_already_used">Already scanned</string>
     <string name="deny_already_used_detail">First scan %1$s at %2$s · %3$s</string>
@@ -68,6 +70,8 @@
     <string name="deny_wrong_event_detail">This ticket is for another event.</string>
     <string name="deny_bad_signature">Not a Passlify ticket</string>
     <string name="deny_bad_signature_detail">Forged or damaged code.</string>
+    <string name="deny_not_current_qr">Not this ticket\'s current code</string>
+    <string name="deny_not_current_qr_detail">Forged, or the ticket was transferred or re-issued. Ask for the latest ticket.</string>
     <string name="deny_not_found">Unknown ticket</string>
     <string name="deny_not_found_detail">Not issued for this event.</string>
     <string name="deny_outside_validity">Not valid now</string>

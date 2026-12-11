@@ -74,6 +74,17 @@ class GateMappersTest {
         ManifestMapper.toSnapshot(dto)!!.entries.single().status shouldBe TicketStatus.VOID
     }
 
+    @Test
+    fun `tokenHash is carried through, normalised to lowercase, and optional`() {
+        val dto = GateApiClient.JSON.decodeFromString(
+            ScanManifestResponseDto.serializer(),
+            """{"eventId":"e","version":1,"salt":"abc","entries":[{"h":"x","tt":"t","s":"VALID","tokenHash":"ABCDEF"},{"h":"y","tt":"t","s":"VALID"}]}""",
+        )
+        val entries = ManifestMapper.toSnapshot(dto)!!.entries
+        entries[0].tokenHash shouldBe "abcdef"
+        entries[1].tokenHash shouldBe null
+    }
+
     // --- batch ---------------------------------------------------------------------------------
 
     @Test
