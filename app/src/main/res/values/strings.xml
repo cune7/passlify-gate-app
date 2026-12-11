@@ -238,8 +238,8 @@
     <string name="code_error_invalid_body">Check it against the sheet, character by character. O and 0, I and 1 count as the same here; U never appears in a code.</string>
     <string name="code_error_used_title">This code is already in use</string>
     <string name="code_error_used_body">A code works on one phone, once — even after that phone closes the event. Ask the organizer for a new code for this phone.</string>
-    <string name="code_error_revoked_title">This code was revoked</string>
-    <string name="code_error_revoked_body">The organizer switched this code off. Ask them for a new one.</string>
+    <string name="code_error_revoked_title">This code no longer works</string>
+    <string name="code_error_revoked_body">It was switched off — by the organizer, or because the phone using it closed the event. Codes can\'t be reused; ask for a new one.</string>
     <string name="code_error_not_open_title">The gate isn\'t open yet</string>
     <string name="code_error_not_open_body">This code starts working on %1$s. Try again then.</string>
     <string name="code_error_not_open_body_unknown">This code starts working closer to the event. Try again later.</string>
@@ -301,7 +301,7 @@
     <string name="server_mode_live" translatable="false">Live</string>
     <string name="server_mode_demo" translatable="false">Demo</string>
     <string name="server_mode_restart" translatable="false">Switching closes the open event and restarts the app.</string>
-    <string name="server_jwt_title" translatable="false">Open with a JWT (until /gate/redeem exists)</string>
+    <string name="server_jwt_title" translatable="false">Open with a JWT (debug fallback)</string>
     <string name="server_jwt_body" translatable="false">Paste an organizer\'s Keycloak access token and the event\'s code (publicId). Sent as Authorization: Bearer.</string>
     <string name="server_jwt_open" translatable="false">Open event with JWT</string>
     <string name="server_close" translatable="false">Close</string>

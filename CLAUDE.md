@@ -6,9 +6,8 @@ OkHttp, Keystore-encrypted storage. **No login** — a redeemed gate code is the
 Talks only to `passlify-core-service`. One of five side-by-side repos under
 `~/repo/passlify/`.
 
-> **Status (2026-12-11): wired to the real backend.** Manifest, online scan, batch sync and history
-> are verified against the local backend; the gate-code endpoints (`/gate/redeem`, `/gate/close`,
-> `X-Passlify-Gate-Token`) are built to the agreed contract but not yet on the backend. See
+> **Status (2026-12-11): wired to the real backend, gate codes included** — redeem, manifest,
+> scan, sync, history, revoke and close verified end to end against the local backend. See
 > `../passlify-spec/projects/passlify-gate-app/CURRENT_STATE.md`.
 
 ## Identity & write scope
@@ -77,8 +76,7 @@ device, forever) → confirm the event + door, manifest downloads → scan → *
 The contract lives in `../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md`.
 
 Done: scaffold, theme, scan pipeline, roster, the gate-code flow, live manifest/scan/batch/history.
-Waiting on the backend: `POST /gate/redeem` + `/gate/close` + the `X-Passlify-Gate-Token` header —
-until then debug builds open events with a pasted organizer JWT (Server settings / `debug_jwt`).
+Debug builds can still open an event with a pasted organizer JWT (Server settings / `debug_jwt`).
 Next in this repo: Room + SQLCipher in place of the encrypted-file store (spec §8), WorkManager
 for sync while backgrounded.
 

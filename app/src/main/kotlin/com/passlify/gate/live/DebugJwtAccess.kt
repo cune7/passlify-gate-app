@@ -12,7 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * ⚠️ **DEBUG BUILDS ONLY — a stand-in until the backend ships `/gate/redeem`.**
+ * ⚠️ **DEBUG BUILDS ONLY — a fallback for testing with an organizer account instead of a gate code.**
  *
  * Opens an event with a pasted Keycloak access token for an organizer (the scan endpoints accept a
  * JWT today) and the event's public code (`GET /events/by-code/{code}`), so manifest download,

@@ -18,9 +18,8 @@ import javax.inject.Singleton
 /**
  * `POST /gate/redeem` and `POST /gate/close` (gate-codes contract, 2026-12-11).
  *
- * ⚠️ Built against the agreed contract; **the backend has not implemented these yet.** Until it
- * does, a redeem against the local backend comes back as an unexpected error (the path doesn't
- * exist), and debug builds use the JWT path in Server settings instead.
+ * Live on the backend since CORE-GATE-02 and verified end to end from the emulator (redeem,
+ * already-used, revoked-after-close, close).
  */
 @Singleton
 class LiveGateAccess @Inject constructor(

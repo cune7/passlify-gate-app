@@ -27,4 +27,9 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // The drift check reads the contract directly. Declare it as an input, or Gradle calls the test
+    // task up to date when only openapi.json changed — and the check silently never re-runs.
+    val contract = System.getenv("PASSLIFY_OPENAPI")?.let(::file) ?: rootProject.file("../passlify-spec/openapi.json")
+    inputs.file(contract).withPropertyName("openapiContract").optional()
+    environment("PASSLIFY_OPENAPI", contract.absolutePath)
 }

@@ -5,13 +5,10 @@ in under a second — **including when the venue has no internet**.
 
 Part of [Passlify](../passlify-spec/README.md); one of five side-by-side repos under `~/repo/passlify/`.
 
-> **Status: wired to the real backend (2026-12-11).** No sign-in: the app opens with a **gate
-> code** (one code = one phone). Manifest download + delta, online scan, offline queue, batch sync
-> and scan history run against `passlify-core-service` and were **verified end to end against the
-> local backend** (emulator → `:8081`) on a throwaway event. **Not verified yet:** the gate-code
-> endpoints themselves (`POST /gate/redeem`, `POST /gate/close`, the `X-Passlify-Gate-Token`
-> header) — they are agreed but not built on the backend; the app is built against the contract and
-> debug builds bridge the gap with a pasted organizer JWT (see *Test on a real phone*).
+> **Status: wired to the real backend, gate codes included (2026-12-11).** No sign-in: the app
+> opens with a **gate code** (one code = one phone). Redeem, manifest + delta, online scan, offline
+> queue, batch sync, history, revoke → access lost, and close were all **verified end to end against
+> the local backend** (emulator → `:8081`).
 >
 > `./gradlew lint test assembleDebug` is green: **~175 unit tests** across `:domain`, `:api`
 > (including the OpenAPI drift check and a MockWebServer client test) and `:app`.
@@ -139,8 +136,8 @@ truncated download fails loudly instead of running.
 
 Debug builds have a hidden **Server** setting: **long-press the Passlify logo** on the code screen
 (the chip top-right always shows where the build points). It holds the URL, a **Live / Demo**
-backend switch (restarts the app), and **Open with a JWT** — the stand-in until the backend ships
-`/gate/redeem`. None of it exists in a release build.
+backend switch (restarts the app), and **Open with a JWT** — a debug fallback for testing with an
+organizer account instead of a gate code. None of it exists in a release build.
 
 ### Test on a real phone
 
@@ -153,10 +150,11 @@ backend switch (restarts the app), and **Open with a JWT** — the stand-in unti
 3. Open **Passlify Gate (debug)**, long-press the logo → **Server URL** `http://192.168.1.23:8081`
    → **Save**. The chip top-right now shows that address.
 4. **Open an event.**
-   - *Once the backend has gate codes:* generate one in admin (event → Check-in → Gate codes), then
-     type it or tap **Scan the code's QR** and point at it.
-   - *Until then:* use an organizer's Keycloak access token (valid 1 h) and the event's code
-     (its `publicId`, shown in admin). Pasting a JWT on a phone is painful, so push it over USB:
+   - Generate a gate code in admin (event → Check-in → Gate codes), or as an organizer via
+     `POST /api/v1/events/{id}/gate-codes {"labels":["Ulaz A"]}` (the plaintext is in the response,
+     once). Type it, or tap **Scan the code's QR** and point at it.
+   - *Debug fallback, no code:* an organizer's Keycloak access token (valid 1 h) and the event's code
+     (its `publicId`). Pasting a JWT on a phone is painful, so push it over USB:
      ```bash
      TOKEN=$(curl -s http://localhost:8180/realms/passlify/protocol/openid-connect/token \
        -d grant_type=password -d client_id=passlify-client \
@@ -267,7 +265,7 @@ Kit artifacts cover this app's internals and link to the contract rather than re
 
 | What | Endpoint | Status |
 |------|----------|--------|
-| Gate codes — redeem / close / device token | `POST /gate/redeem`, `POST /gate/close`, `X-Passlify-Gate-Token` | **agreed, not built** — the app is built to the contract; the drift test skips (visibly) until the path is published |
+| Gate codes — redeem / close / device token | `POST /gate/redeem`, `POST /gate/close`, `X-Passlify-Gate-Token` | live (CORE-GATE-02) · **verified** |
 | Offline manifest + roster (DEP-026) | `GET /events/{id}/scan-manifest[?since]` | live · **verified** |
 | Online verdict | `POST /scan` | live · **verified** |
 | Batch sync (DEP-027) | `POST /scan/batch` | live · **verified** |
@@ -277,5 +275,4 @@ Kit artifacts cover this app's internals and link to the contract rather than re
 | Keycloak native client (DEP-031) | — | **superseded** by gate codes |
 | Un-check-in (DEP-029) | — | proposed |
 
-Today those endpoints authenticate with a Keycloak JWT; they accept the gate token once the backend
-lands it. Detail: [`GATE_APP_INTEGRATION.md`](../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md).
+The five device endpoints accept the gate token (and still a Keycloak JWT, which the debug fallback uses). Detail: [`GATE_APP_INTEGRATION.md`](../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md).

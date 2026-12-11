@@ -115,9 +115,8 @@ class OpenApiContractTest {
     }
 
     /**
-     * `POST /gate/redeem` is agreed (gate-codes contract, 2026-12-11) but not built yet. This
-     * **skips, visibly**, until the backend publishes the path — then it checks our DTOs against
-     * whatever schemas the backend chose, in both directions, like every other shape here.
+     * `POST /gate/redeem` (CORE-GATE-02). Resolved by path rather than schema name, so a rename on
+     * the backend still gets checked; skips only if the path itself disappears.
      */
     @Test
     fun `gate redeem matches the contract once the backend publishes it`() {
@@ -127,6 +126,10 @@ class OpenApiContractTest {
             .jsonObject["schema"]!!.jsonObject["\$ref"]!!.jsonPrimitive.content.substringAfterLast('/')
         assertMatches<GateRedeemRequestDto>(request)
         assertMatches<GateRedeemResponseDto>(responseSchema("post", "/api/v1/gate/redeem")!!)
+        assertMatches<com.passlify.gate.api.dto.GateRedeemEventDto>("GateEvent")
+        assertMatches<com.passlify.gate.api.dto.GateScannerDto>("GateScanner")
+        assertRequiredNonNull<GateRedeemRequestDto>(request)
+        (paths["/api/v1/gate/close"]?.jsonObject?.get("post") != null) shouldBe true
     }
 
     // --- enums --------------------------------------------------------------------------

@@ -62,8 +62,8 @@ import kotlinx.coroutines.launch
  * - **Server URL** — `http://10.0.2.2:8081` (the host, from the emulator) by default; a laptop's
  *   LAN address for a real phone on the same Wi-Fi.
  * - **Backend** — live, or the in-memory demo night. Switching restarts the app.
- * - **Open with a JWT** — the stand-in until `/gate/redeem` exists: an organizer's Keycloak access
- *   token plus the event's code (`publicId`).
+ * - **Open with a JWT** — debug fallback: an organizer's Keycloak access token plus the event's
+ *   code (`publicId`), for testing without generating a gate code.
  *
  * English only on purpose (`translatable="false"`): this is a developer tool, not door copy.
  */

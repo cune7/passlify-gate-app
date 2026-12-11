@@ -251,8 +251,8 @@
     <string name="code_error_invalid_body">Uporedi ga sa listom, znak po znak. O i 0, I i 1 se ovde računaju kao isti; slovo U se nikad ne pojavljuje u kodu.</string>
     <string name="code_error_used_title">Ovaj kod je već u upotrebi</string>
     <string name="code_error_used_body">Kod radi na jednom telefonu, jednom — čak i kad taj telefon zatvori događaj. Zatraži od organizatora novi kod za ovaj telefon.</string>
-    <string name="code_error_revoked_title">Ovaj kod je opozvan</string>
-    <string name="code_error_revoked_body">Organizator je isključio ovaj kod. Zatraži novi.</string>
+    <string name="code_error_revoked_title">Ovaj kod više ne radi</string>
+    <string name="code_error_revoked_body">Isključen je — od strane organizatora, ili zato što je telefon koji ga je koristio zatvorio događaj. Kodovi ne mogu ponovo da se koriste; zatraži novi.</string>
     <string name="code_error_not_open_title">Ulaz još nije otvoren</string>
     <string name="code_error_not_open_body">Ovaj kod počinje da radi %1$s. Pokušaj tada.</string>
     <string name="code_error_not_open_body_unknown">Ovaj kod počinje da radi bliže događaju. Pokušaj kasnije.</string>

@@ -138,6 +138,10 @@ data class TicketScanResponseDto(
     val source: String? = null,
     val conflict: Boolean? = null,
     val deviceId: String? = null,
+    /** Which gate code (= device) made the scan, when a device token did. */
+    val gateCodeId: String? = null,
+    val gateCodeLabel: String? = null,
+    val deviceName: String? = null,
     val ticketId: String? = null,
     val serialNumber: String? = null,
     val ticketTypeName: String? = null,
@@ -163,9 +167,8 @@ data class ScannableEventSummaryDto(
     val manifestVersion: Long? = null,
 )
 
-// --- Gate access codes: POST /gate/redeem, POST /gate/close --------------------------------------
-// ⚠️ AGREED, NOT YET IN openapi.json. Shapes follow the gate-codes contract (2026-12-11). The drift
-// test checks these the moment the backend publishes the path, and skips — visibly — until then.
+// --- Gate access codes: POST /gate/redeem, POST /gate/close (CORE-GATE-02) -----------------------
+// Contract schemas: RedeemGateCodeRequest / RedeemGateCodeResponse / GateEvent / GateScanner.
 
 @Serializable
 data class GateRedeemRequestDto(
@@ -222,6 +225,8 @@ data class ProblemDto(
     val instance: String? = null,
     /** `GATE_NOT_OPEN_YET`: when the gate window opens. */
     val opensAt: String? = null,
+    /** `GATE_CLOSED`: when the gate window ended. */
+    val closesAt: String? = null,
     /** scan-manifest 409: the server's current version. */
     val currentVersion: Long? = null,
 )
