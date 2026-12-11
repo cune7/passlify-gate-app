@@ -24,6 +24,12 @@ data class ScanRequestDto(
     val gate: String? = null,
     /** The event gate's id, when the gate is a registered `EventGate` rather than free text. */
     val gateId: String? = null,
+    /**
+     * UX-02: the printed serial, for a damaged QR (exactly one of [qrToken] / [serialNumber]). The
+     * gate app never sends it — it always has the scanned token — so it stays null and, with
+     * `explicitNulls = false`, off the wire.
+     */
+    val serialNumber: String? = null,
 )
 
 /**

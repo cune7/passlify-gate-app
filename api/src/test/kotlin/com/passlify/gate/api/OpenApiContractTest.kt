@@ -191,7 +191,7 @@ class OpenApiContractTest {
     private inline fun <reified T> assertMatches(schemaName: String) {
         val schema = schemas[schemaName]?.jsonObject
             ?: error("Schema '$schemaName' is missing from openapi.json — did the backend rename it?")
-        val contractFields = schema.getValue("properties").jsonObject.keys
+        val contractFields = schema.getValue("properties").jsonObject.keys - NOT_FIELDS[schemaName].orEmpty()
         val dtoFields = serializer<T>().descriptor.fieldNames()
 
         val weInvented = dtoFields - contractFields
@@ -249,6 +249,14 @@ class OpenApiContractTest {
 
     private companion object {
         const val ENV_OVERRIDE = "PASSLIFY_OPENAPI"
+
+        /**
+         * Properties the generated contract lists that are not data. `ScanRequest.oneCredential` is the
+         * backend's Bean Validation getter (`@AssertTrue isOneCredential()`, "exactly one of qrToken or
+         * serialNumber") that springdoc publishes as a field; nothing sends or reads it. Keep this list
+         * to such artefacts — a real new field must still fail the check.
+         */
+        val NOT_FIELDS: Map<String, Set<String>> = mapOf("ScanRequest" to setOf("oneCredential"))
     }
 }
 
