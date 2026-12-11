@@ -12,6 +12,7 @@ import com.passlify.gate.session.RedeemException
 import com.passlify.gate.session.SessionStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,7 +62,15 @@ class GateCodeViewModel @Inject constructor(
 
         redeeming = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
-            access.redeem(code).fold(
+            // Never let an unexpected throw take the app down on the code screen (SEC-G-02).
+            val result = try {
+                access.redeem(code)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            result.fold(
                 onSuccess = { grant ->
                     _state.update { GateCodeUiState() }
                     session.open(grant)

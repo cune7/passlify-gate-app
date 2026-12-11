@@ -108,19 +108,27 @@ class GateApiClient(
         authenticated: Boolean,
         timeout: Duration,
     ): ApiResult<T> = withContext(Dispatchers.IO) {
-        builder.header("Accept", "application/json").header("User-Agent", userAgent)
-        if (authenticated) {
-            when (val c = credential()) {
-                is GateCredential.DeviceToken -> builder.header(GATE_TOKEN_HEADER, c.token)
-                is GateCredential.DebugJwt -> builder.header("Authorization", "Bearer ${c.token}")
-                GateCredential.Demo, null -> Unit
-            }
-        }
-        val call = http.newBuilder().callTimeout(timeout).build().newCall(builder.build())
         try {
+            // SEC-G-02: every header value is ASCII by construction — the User-Agent is folded here
+            // (defence in depth: the caller already folds it), tokens are ASCII by contract.
+            builder.header("Accept", "application/json").header("User-Agent", HeaderValues.ascii(userAgent))
+            if (authenticated) {
+                when (val c = credential()) {
+                    is GateCredential.DeviceToken -> builder.header(GATE_TOKEN_HEADER, c.token)
+                    is GateCredential.DebugJwt -> builder.header("Authorization", "Bearer ${c.token}")
+                    GateCredential.Demo, null -> Unit
+                }
+            }
+            val call = http.newBuilder().callTimeout(timeout).build().newCall(builder.build())
             call.execute().use { response -> read(response, deserializer, authenticated) }
         } catch (e: IOException) {
             ApiResult.NetworkError(e)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A request OkHttp refused to build or send (a bad header value, a malformed URL) must
+            // never crash the door — it is a transport failure like any other.
+            ApiResult.NetworkError(IOException("Request rejected before sending: ${e.javaClass.simpleName}", e))
         }
     }
 

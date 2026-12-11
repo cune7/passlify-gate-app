@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import com.passlify.gate.BuildConfig
+import com.passlify.gate.api.HeaderValues
 import com.passlify.gate.domain.DeviceName
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
@@ -49,7 +50,8 @@ class DeviceIdentity @Inject constructor(@ApplicationContext private val context
 
     val appVersion: String = BuildConfig.VERSION_NAME
 
-    val userAgent: String get() = "PasslifyGate/$appVersion (Android ${Build.VERSION.RELEASE}; $deviceName)"
+    /** ASCII only (SEC-G-02) — the real name, diacritics and all, goes in the redeem body. */
+    val userAgent: String get() = HeaderValues.userAgent(appVersion, Build.VERSION.RELEASE.orEmpty(), deviceName)
 
     private fun systemName(): String? =
         runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()
