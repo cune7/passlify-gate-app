@@ -35,8 +35,10 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             // The host machine as the Android emulator sees it. A real phone uses the laptop's LAN
-            // address instead (Server settings → long-press the logo on the code screen).
-            buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://10.0.2.2:8081\"")
+            // address instead (Server settings → long-press the logo on the code screen), or build
+            // with it preset: ./gradlew :app:assembleDebug -PgateServerUrl=http://192.168.1.23:8081
+            val debugServer = providers.gradleProperty("gateServerUrl").getOrElse("http://10.0.2.2:8081")
+            buildConfigField("String", "DEFAULT_SERVER_URL", "\"$debugServer\"")
         }
         release {
             isMinifyEnabled = true
