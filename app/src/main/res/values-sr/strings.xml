@@ -243,6 +243,7 @@
     <string name="code_scan_qr">Skeniraj QR koda</string>
     <string name="code_use_demo">Koristi demo kod ulaza</string>
     <string name="code_hint_valid">Izgleda ispravno — dodirni da otvoriš</string>
+    <string name="code_device_name">Organizator vidi ovaj telefon kao</string>
     <string name="code_where">Organizatori prave kodove ulaza u Passlify administraciji, pod Check-in → Kodovi ulaza za događaj. Svaki može da se odštampa ili prikaže kao QR.</string>
     <string name="code_qr_title">Uperi u QR koda ulaza</string>
     <string name="code_qr_cancel">Otkaži</string>

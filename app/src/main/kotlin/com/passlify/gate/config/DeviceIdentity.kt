@@ -2,7 +2,9 @@ package com.passlify.gate.config
 
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 import com.passlify.gate.BuildConfig
+import com.passlify.gate.domain.DeviceName
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
@@ -16,7 +18,7 @@ import javax.inject.Singleton
  * event data). It is not secret and identifies nothing outside Passlify.
  */
 @Singleton
-class DeviceIdentity @Inject constructor(@ApplicationContext context: Context) {
+class DeviceIdentity @Inject constructor(@ApplicationContext private val context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -24,22 +26,37 @@ class DeviceIdentity @Inject constructor(@ApplicationContext context: Context) {
         prefs.edit().putString(KEY_ID, it).commit()
     }
 
-    val deviceName: String = listOf(Build.MANUFACTURER, Build.MODEL)
-        .map { it.orEmpty().trim() }.filter { it.isNotEmpty() }.distinct()
-        .let { parts ->
-            // "Google Pixel 8", not "Google Google Pixel 8".
-            if (parts.size == 2 && parts[1].startsWith(parts[0], ignoreCase = true)) parts[1] else parts.joinToString(" ")
-        }
-        .ifEmpty { "Android" }
-        .take(MAX_NAME)
+    /**
+     * The operator's own name for this phone if they set one on the code screen, else the phone's
+     * user-visible name (`Settings.Global.DEVICE_NAME`, API 25+, no permission), else a tidied
+     * manufacturer + model — see [DeviceName]. Read at redeem time, so an edit applies to the next code.
+     */
+    val deviceName: String
+        get() = DeviceName.resolve(prefs.getString(KEY_NAME, null), systemName(), Build.MANUFACTURER, Build.MODEL)
+
+    /** What [deviceName] would be without the operator's override — the field's placeholder. */
+    val automaticName: String
+        get() = DeviceName.resolve(null, systemName(), Build.MANUFACTURER, Build.MODEL)
+
+    /** Blank clears the override (back to [automaticName]). */
+    fun setDeviceName(name: String) {
+        val v = name.trim().take(DeviceName.MAX_LENGTH)
+        prefs.edit().apply { if (v.isEmpty()) remove(KEY_NAME) else putString(KEY_NAME, v) }.apply()
+    }
+
+    /** The override as typed, or empty. */
+    val customName: String get() = prefs.getString(KEY_NAME, null).orEmpty()
 
     val appVersion: String = BuildConfig.VERSION_NAME
 
-    val userAgent: String = "PasslifyGate/$appVersion (Android ${Build.VERSION.RELEASE}; $deviceName)"
+    val userAgent: String get() = "PasslifyGate/$appVersion (Android ${Build.VERSION.RELEASE}; $deviceName)"
+
+    private fun systemName(): String? =
+        runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()
 
     private companion object {
         const val PREFS = "gate_device"
         const val KEY_ID = "device_id"
-        const val MAX_NAME = 120
+        const val KEY_NAME = "device_name"
     }
 }

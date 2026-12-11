@@ -82,9 +82,11 @@ import javax.inject.Inject
  * The code was redeemed: confirm the event, download its guest list, name the door, start scanning.
  *
  * The event card exists so an operator catches a wrong code **here** rather than by refusing forty
- * people at the door with `WRONG_EVENT`. The door name defaults to the label the organizer put on
- * the code. Scanning can start before the manifest finishes — **never block a scan on a download** —
- * it just runs online-only until the list arrives.
+ * people at the door with `WRONG_EVENT`. The door name defaults to the one this phone chose for the
+ * event before (remembered per event, spec §9.3), else to the label the organizer put on the code;
+ * whatever the operator leaves here is what every scan sends as `gate` — empty sends none.
+ * Scanning can start before the manifest finishes — **never block a scan on a download** — it just
+ * runs online-only until the list arrives.
  */
 @Composable
 fun GateSetupScreen(
@@ -95,7 +97,8 @@ fun GateSetupScreen(
     viewModel: GateSetupViewModel = hiltViewModel(),
 ) {
     val event = session.event
-    var gate by remember { mutableStateOf((session.gate ?: session.gateLabel).orEmpty()) }
+    // Pre-filled by the session: the door chosen for this event before, else the code's label.
+    var gate by remember { mutableStateOf(session.gate.orEmpty()) }
     val manifest by viewModel.manifest.collectAsStateWithLifecycle()
     val roster = remember(manifest) { viewModel.roster() }
 

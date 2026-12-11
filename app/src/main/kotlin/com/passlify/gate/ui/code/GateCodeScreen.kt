@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -189,6 +190,8 @@ fun GateCodeScreen(
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.code_where), style = MaterialTheme.typography.bodySmall, color = PasslifyColors.Text3)
             }
+            Spacer(Modifier.height(12.dp))
+            DeviceNameField(viewModel)
             demo.demoCode?.let { code ->
                 TextButton(onClick = { viewModel.onCodeChanged(code) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text(stringResource(R.string.code_use_demo), color = PasslifyColors.PrimarySoftFg, style = MaterialTheme.typography.labelLarge)
@@ -208,6 +211,43 @@ fun GateCodeScreen(
         )
     }
     if (serverSettings) ServerSettingsDialog(onDismiss = { serverSettings = false })
+}
+
+/**
+ * How this phone will appear in the organizer's device list. Prefilled from the phone itself; the
+ * operator can type a clearer one ("Ulaz A – Marko"). Sent with the next code redeemed.
+ */
+@Composable
+private fun DeviceNameField(viewModel: GateCodeViewModel) {
+    var name by rememberSaveable { mutableStateOf(viewModel.identity.customName) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PasslifyColors.Surface)
+            .border(1.dp, PasslifyColors.Border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Smartphone, null, tint = PasslifyColors.Text3, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.code_device_name), style = MaterialTheme.typography.bodySmall, color = PasslifyColors.Text3)
+            Box {
+                if (name.isEmpty()) {
+                    Text(viewModel.identity.automaticName, style = MaterialTheme.typography.bodyLarge, color = PasslifyColors.Text2, maxLines = 1)
+                }
+                BasicTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it.take(com.passlify.gate.domain.DeviceName.MAX_LENGTH)
+                        viewModel.identity.setDeviceName(name)
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = PasslifyColors.Text),
+                    cursorBrush = SolidColor(PasslifyColors.Primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
 }
 
 /** Debug builds: where this build is pointed, always visible, so nobody tests against the wrong box. */

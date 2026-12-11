@@ -230,6 +230,7 @@
     <string name="code_scan_qr">Scan the code\'s QR</string>
     <string name="code_use_demo">Use the demo gate code</string>
     <string name="code_hint_valid">Looks right — tap to open</string>
+    <string name="code_device_name">This phone appears to the organizer as</string>
     <string name="code_where">Organizers create gate codes in Passlify admin, under the event\'s Check-in → Gate codes. Each one can be printed or shown as a QR.</string>
     <string name="code_qr_title">Point at the gate code\'s QR</string>
     <string name="code_qr_cancel">Cancel</string>

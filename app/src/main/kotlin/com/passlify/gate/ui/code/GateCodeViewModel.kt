@@ -2,6 +2,7 @@ package com.passlify.gate.ui.code
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.passlify.gate.config.DeviceIdentity
 import com.passlify.gate.config.ServerConfig
 import com.passlify.gate.domain.GateCode
 import com.passlify.gate.domain.GateCodeValidation
@@ -23,6 +24,8 @@ class GateCodeViewModel @Inject constructor(
     private val access: GateAccess,
     private val session: SessionStore,
     val server: ServerConfig,
+    /** The name this phone redeems under — shown, and editable, on the code screen. */
+    val identity: DeviceIdentity,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(GateCodeUiState())

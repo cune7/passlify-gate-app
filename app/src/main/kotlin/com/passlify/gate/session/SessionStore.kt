@@ -35,6 +35,7 @@ class SessionStore @Inject constructor(
     private val wiper: LocalDataWiper,
     private val store: SecureStore,
     private val scope: AppScope,
+    private val doors: DoorMemory,
 ) {
     private val _state = MutableStateFlow<GateSession>(GateSession.None)
     val state: StateFlow<GateSession> = _state.asStateFlow()
@@ -56,7 +57,8 @@ class SessionStore @Inject constructor(
         expiresAt = grant.expiresAt
         _state.value = GateSession.Open(
             event = grant.event,
-            gate = grant.gateLabel,
+            // The door this operator chose for this event before, else the code's label as a suggestion.
+            gate = defaultGate(doors.get(grant.event.id), grant.gateLabel),
             scanning = false,
             gateLabel = grant.gateLabel,
             expiresAt = grant.expiresAt,
@@ -66,8 +68,15 @@ class SessionStore @Inject constructor(
         watchExpiry()
     }
 
+    /** The operator's choice on the setup screen — what every scan from now on sends as `gate`. */
     fun setGate(gate: String?) = mutate {
-        if (it is GateSession.Open) it.copy(gate = gate?.trim()?.takeIf(String::isNotEmpty)) else it
+        if (it is GateSession.Open) {
+            val chosen = gate?.trim()?.takeIf(String::isNotEmpty)
+            doors.set(it.event.id, chosen)
+            it.copy(gate = chosen)
+        } else {
+            it
+        }
     }
 
     fun startScanning() = mutate {
@@ -213,6 +222,13 @@ class SessionStore @Inject constructor(
         val JSON = Json { ignoreUnknownKeys = true }
     }
 }
+
+/**
+ * The door pre-filled on the setup screen: the one remembered for the event (an empty memory means the
+ * operator chose none), else the code's label. Only a suggestion — the operator's pick is what scans send.
+ */
+internal fun defaultGate(remembered: String?, codeLabel: String?): String? =
+    if (remembered != null) remembered.takeIf(String::isNotEmpty) else codeLabel?.trim()?.takeIf(String::isNotEmpty)
 
 sealed interface GateSession {
     /** No event — the code screen. */
