@@ -1,46 +1,55 @@
 package com.passlify.gate.ui
 
+import android.os.Bundle
 import androidx.annotation.StringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The debug build's demo hooks, behind an interface so screens never import the demo package and
- * release builds get [None] — the demo controls cannot ship.
+ * The debug build's hooks, behind an interface so screens never import `demo/` or `live/` debug
+ * code and release builds get [None] — none of this can ship.
+ *
+ * Two debug flavours: the in-memory **demo** night ([demoMode] — one-tap fake tickets, a fake
+ * network toggle), and **live** debug against a real backend (manual token entry, launch hooks).
  */
 interface DemoControls {
+    /** Any debug tooling at all. False in release. */
     val enabled: Boolean
 
-    /** One-tap scans for an emulator with no ticket to point at. */
+    /** The in-memory demo backend is active (no network). */
+    val demoMode: Boolean
+
+    /** One-tap scans for an emulator with no ticket to point at. Demo mode only. */
     val scanOptions: List<DemoScanOption>
 
     val online: StateFlow<Boolean>
     fun setOnline(online: Boolean)
 
-    /** Whether the scanner's demo panel is expanded. */
+    /** Whether the scanner's debug panel is expanded. */
     val panelOpen: MutableStateFlow<Boolean>
 
-    /** A scan requested from outside the camera (the launch hook), consumed once. */
+    /** A scan requested from outside the camera (the launch hook, manual entry), consumed once. */
     val injected: MutableStateFlow<InjectedScan?>
 
-    /** Code to prefill on the code screen. */
-    val prefillCode: MutableStateFlow<String?>
+    /** A code to put in the code field, optionally submitting it (launch hook, for screenshots). */
+    val prefillCode: MutableStateFlow<CodePrefill?>
 
+    /** The demo night's working gate code. */
     val demoCode: String?
 
-    /** Who the demo signs in as, for the sign-in screen's note. */
-    val demoOperator: String?
+    /** `adb shell am start … --es …` extras. Debug builds only. */
+    fun handleLaunch(extras: Bundle?) = Unit
 
     object None : DemoControls {
         override val enabled = false
+        override val demoMode = false
         override val scanOptions = emptyList<DemoScanOption>()
         override val online: StateFlow<Boolean> = MutableStateFlow(false)
         override fun setOnline(online: Boolean) = Unit
         override val panelOpen = MutableStateFlow(false)
         override val injected = MutableStateFlow<InjectedScan?>(null)
-        override val prefillCode = MutableStateFlow<String?>(null)
+        override val prefillCode = MutableStateFlow<CodePrefill?>(null)
         override val demoCode: String? = null
-        override val demoOperator: String? = null
     }
 }
 
@@ -54,3 +63,5 @@ data class DemoScanOption(
 }
 
 data class InjectedScan(val raw: String, val hold: Boolean)
+
+data class CodePrefill(val code: String, val submit: Boolean = false)

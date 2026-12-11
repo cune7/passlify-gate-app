@@ -30,6 +30,7 @@ turbine = "1.2.1"
 mockk = "1.14.11"
 androidxTestJunit = "1.3.0"
 espresso = "3.7.0"
+okhttp = "5.5.1"
 
 # Android SDK levels. minSdk 26 = Oreo, ~99% of active devices, and the floor for the
 # Keystore + notification APIs this app relies on (Q-012).
@@ -75,6 +76,10 @@ accompanist-permissions = { group = "com.google.accompanist", name = "accompanis
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
+
+# --- Network ---
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver3", version.ref = "okhttp" }
 
 # --- Test ---
 junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junitJupiter" }

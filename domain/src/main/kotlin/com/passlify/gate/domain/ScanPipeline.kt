@@ -2,6 +2,7 @@ package com.passlify.gate.domain
 
 import java.time.Clock
 import java.time.Instant
+import java.util.UUID
 
 /**
  * One scan, start to finish: admission control → local resolution → durable record → verdict.
@@ -24,6 +25,8 @@ class ScanPipeline(
     private val resolver: LocalVerdictResolver,
     private val recorder: ScanRecorder,
     private val clock: Clock = Clock.systemUTC(),
+    /** Mints the `clientScanId` for an offline admission. Injected so tests can pin it. */
+    private val newScanId: () -> String = { UUID.randomUUID().toString() },
 ) {
 
     fun submit(
@@ -102,7 +105,11 @@ class ScanPipeline(
                 if (verdict is Verdict.AllowedProvisional) {
                     val ticketId = verdict.ticket.ticketId
                         ?: error("AllowedProvisional without a ticket id — cannot be recorded")
-                    recorder.recordAdmission(ticketId, gateLabel, now)
+                    val scanId = newScanId()
+                    recorder.recordAdmission(
+                        Admission(scanId = scanId, ticketId = ticketId, qrToken = scanned.orEmpty().trim(), gate = gateLabel, at = now),
+                    )
+                    return ScanOutcome.Decided(verdict, scanId)
                 }
 
                 ScanOutcome.Decided(verdict)
@@ -114,8 +121,11 @@ class ScanPipeline(
 /** What a single [ScanPipeline.submit] produced. */
 sealed interface ScanOutcome {
 
-    /** A verdict to show the operator. */
-    data class Decided(val verdict: Verdict) : ScanOutcome
+    /**
+     * A verdict to show the operator. [scanId] is set when the verdict was durably queued (an
+     * offline admit): the scan log must reuse it, so the log row and the queue row are one.
+     */
+    data class Decided(val verdict: Verdict, val scanId: String? = null) : ScanOutcome
 
     /**
      * Well-formed and for this event, but nothing local can confirm it. The caller goes to

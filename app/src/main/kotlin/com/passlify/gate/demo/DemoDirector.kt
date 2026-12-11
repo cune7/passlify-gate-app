@@ -1,10 +1,12 @@
 package com.passlify.gate.demo
 
-import android.content.Intent
+import android.os.Bundle
 import com.passlify.gate.R
+import com.passlify.gate.domain.AccessLoss
 import com.passlify.gate.domain.RosterQuery
 import com.passlify.gate.session.SessionStore
 import com.passlify.gate.ui.ActivityTab
+import com.passlify.gate.ui.CodePrefill
 import com.passlify.gate.ui.DemoControls
 import com.passlify.gate.ui.DemoScanOption
 import com.passlify.gate.ui.DemoScanOption.Tone
@@ -25,7 +27,10 @@ import kotlinx.coroutines.flow.StateFlow
  *     --es demo_screen scanner --es demo_verdict used --ez demo_online true
  * ```
  *
- * `demo_screen`: signin · code · setup · scanner · roster · activity · sync · close
+ * `demo_screen`: code · setup · scanner · roster · activity · sync · server · close · lost
+ * `demo_code` + `demo_submit` (code screen): prefill a gate code and redeem it — see [DemoGateAccess]
+ * for the codes that answer with each contract error. `demo_lost`: revoked · closed · invalid.
+ * `scan_raw`: feed any string to the scanner, as if the camera had read it.
  * `demo_verdict`: allowed · provisional · used · void · wrong_event · forged · unknown · not_yet ·
  * not_a_ticket · cant_verify · failed  (shown held open)
  * `demo_online`: true/false · `demo_roster`: all/in/out · `demo_tier`: a tier name ·
@@ -34,8 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 @Singleton
 class DemoDirector @Inject constructor(
     private val world: DemoWorld,
-    private val auth: DemoAuthenticator,
-    private val resolver: DemoEventResolver,
+    private val access: DemoGateAccess,
     private val session: SessionStore,
     private val navigator: GateNavigator,
     private val connectivity: DemoConnectivity,
@@ -43,13 +47,13 @@ class DemoDirector @Inject constructor(
 ) : DemoControls {
 
     override val enabled = true
+    override val demoMode = true
     override val online: StateFlow<Boolean> = connectivity.online
     override fun setOnline(online: Boolean) = connectivity.set(online)
     override val panelOpen = MutableStateFlow(false)
     override val injected = MutableStateFlow<InjectedScan?>(null)
-    override val prefillCode = MutableStateFlow<String?>(null)
-    override val demoCode: String = DemoEventResolver.DEMO_CODE
-    override val demoOperator: String = DemoAuthenticator.OPERATOR.name
+    override val prefillCode = MutableStateFlow<CodePrefill?>(null)
+    override val demoCode: String = DemoGateAccess.DEMO_CODE
 
     override val scanOptions: List<DemoScanOption> = listOf(
         DemoScanOption(R.string.demo_scan_valid, Tone.ADMIT) { token(pick { notArrived }) },
@@ -81,8 +85,9 @@ class DemoDirector @Inject constructor(
         manifest.all().filter { it.isUsed && it.usedGate != null && it.usedGate != DemoDataset.HOME_GATE }
             .maxByOrNull { it.usedAt!! }!!.id
 
-    fun handle(intent: Intent?) {
-        val extras = intent?.extras ?: return
+    override fun handleLaunch(extras: Bundle?) {
+        extras ?: return
+        extras.getString("scan_raw")?.let { injected.value = InjectedScan(it.trim(), hold = true) }
         val screen = extras.getString("demo_screen") ?: return
 
         if (extras.getBoolean("demo_reset", false)) world.reset()
@@ -92,22 +97,13 @@ class DemoDirector @Inject constructor(
         injected.value = null
         prefillCode.value = null
 
-        when (screen) {
-            "signin" -> {
-                auth.signOut()
-                session.close()
-                return
-            }
-            "code" -> {
-                auth.signInNow()
-                session.close()
-                prefillCode.value = extras.getString("demo_code") ?: DemoEventResolver.DEMO_CODE
-                return
-            }
+        if (screen == "code") {
+            session.close()
+            prefillCode.value = CodePrefill(extras.getString("demo_code") ?: DemoGateAccess.DEMO_CODE, extras.getBoolean("demo_submit", false))
+            return
         }
 
-        auth.signInNow()
-        session.open(resolver.event())
+        session.open(access.grant())
         if (screen == "setup") return
         session.setGate(DemoDataset.HOME_GATE)
         session.startScanning()
@@ -122,7 +118,18 @@ class DemoDirector @Inject constructor(
                 navigator.activityTab.value = ActivityTab.SYNC
                 navigator.detour.value = Detour.ACTIVITY
             }
+            "server" -> {
+                navigator.activityTab.value = ActivityTab.SERVER
+                navigator.detour.value = Detour.ACTIVITY
+            }
             "close" -> navigator.closing.value = true
+            "lost" -> session.accessLost(
+                when (extras.getString("demo_lost")) {
+                    "closed" -> AccessLoss.GATE_CLOSED
+                    "invalid" -> AccessLoss.INVALID
+                    else -> AccessLoss.REVOKED
+                },
+            )
         }
 
         extras.getString("demo_verdict")?.let(::injectVerdict)

@@ -1,6 +1,11 @@
 package com.passlify.gate.ui.activity
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.passlify.gate.api.ServerScanRow
+import com.passlify.gate.scan.ScanHistory
+import com.passlify.gate.scan.SyncStatus
+import kotlinx.coroutines.launch
 import com.passlify.gate.scan.ScanJournal
 import com.passlify.gate.scan.ScanRecord
 import com.passlify.gate.scan.SyncEngine
@@ -20,6 +25,7 @@ class ActivityViewModel @Inject constructor(
     private val sync: SyncEngine,
     connectivity: Connectivity,
     navigator: GateNavigator,
+    private val history: ScanHistory,
 ) : ViewModel() {
     val records: StateFlow<List<ScanRecord>> = journal.records
     val syncState: StateFlow<SyncState> = sync.state
@@ -28,6 +34,41 @@ class ActivityViewModel @Inject constructor(
     val filter = MutableStateFlow(LogFilter.ALL)
 
     fun syncNow() = sync.syncNow()
+
+    val server = MutableStateFlow<ServerLog>(ServerLog.Loading)
+
+    fun loadServer(eventId: String, gate: String?) {
+        server.value = ServerLog.Loading
+        viewModelScope.launch {
+            server.value = history.load(eventId, gate).fold(
+                onSuccess = { rows -> ServerLog.Loaded(rows.map(::toRecord).sortedByDescending { it.at }) },
+                onFailure = { ServerLog.Failed },
+            )
+        }
+    }
+
+    /** Server rows render exactly like local ones; a conflict row is flagged the same way. */
+    private fun toRecord(r: ServerScanRow) = ScanRecord(
+        id = "server-${r.id}",
+        at = r.at ?: java.time.Instant.EPOCH,
+        gate = r.gate,
+        kind = if (r.allowed) ScanRecord.Kind.ADMITTED else ScanRecord.Kind.REFUSED,
+        reason = r.reason,
+        attendeeName = r.attendeeName,
+        tierName = r.tierName,
+        serialSuffix = r.serialSuffix,
+        sync = when {
+            r.conflict -> SyncStatus.CONFLICT
+            r.offlineSync -> SyncStatus.SYNCED
+            else -> SyncStatus.NOT_QUEUED
+        },
+    )
+}
+
+sealed interface ServerLog {
+    data object Loading : ServerLog
+    data object Failed : ServerLog
+    data class Loaded(val rows: List<ScanRecord>) : ServerLog
 }
 
 enum class LogFilter { ALL, ADMITTED, REFUSED, PROBLEMS }

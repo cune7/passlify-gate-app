@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Release: HTTPS only, system CAs only. The device token and the guest list never cross the wire
+  in clear text. Debug builds override this file (src/debug/res/xml/) to allow http:// to a laptop
+  backend — that override is not packaged into release.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

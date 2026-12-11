@@ -7,18 +7,6 @@
   Door copy is informal (ti) and short. Verdict words are one short, unmistakable word.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Sign in -->
-    <string name="signin_eyebrow">Kontrola ulaza</string>
-    <string name="signin_title">Svaka karta, proverena za sekund.</string>
-    <string name="signin_body">Sa internetom ili bez. Prijavi se jednom po smeni — promena događaja te ne odjavljuje.</string>
-    <string name="signin_button">Prijavi se Passlify nalogom</string>
-    <string name="signin_demo_note">Demo verzija · prijava kao %1$s</string>
-    <string name="signin_showcase_valid">Važeća karta</string>
-    <string name="signin_showcase_scan">Marko Petrović · VIP · Glavni ulaz A</string>
-    <string name="signin_showcase_checked_in">Unutra</string>
-    <string name="signin_showcase_ticket_kind">Koncert · Parter</string>
-    <string name="signin_showcase_meta">Večeras · Hala Ciklon, Beograd</string>
-    <string name="signin_showcase_ticket_tier">VIP · Parter</string>
 
     <!-- Scanner -->
     <string name="scanner_hint">Usmeri kameru na QR kod karte</string>
@@ -101,11 +89,6 @@
     <string name="needs_server_detail">Nije na spisku karata, a nema veze — ništa ne može da potvrdi ovu kartu. Zamoli ih da sačekaju ili pozovi nadzornika.</string>
 
     <!-- Event code entry -->
-    <string name="event_code_title">Otvori događaj</string>
-    <string name="event_code_body">Unesi kod događaja koji ti je dat.</string>
-    <string name="event_code_placeholder">KOD DOGAĐAJA</string>
-    <string name="event_code_open">Otvori događaj</string>
-    <string name="event_code_use_demo">Koristi demo kod događaja</string>
     <plurals name="event_code_hint_length">
         <item quantity="one">%1$d znak</item>
         <item quantity="few">%1$d znaka</item>
@@ -122,11 +105,6 @@
         <item quantity="other">%1$d znakova viška</item>
     </plurals>
     <string name="event_code_hint_bad_chars">Ne pripada kodu: %1$s</string>
-    <string name="event_code_error_not_found">Nema događaja s tim kodom ili nemaš pristup.</string>
-    <string name="event_code_error_unauthorized">Sesija je istekla. Prijavi se ponovo.</string>
-    <string name="event_code_error_offline">Nema veze. Za otvaranje događaja potreban je internet.</string>
-    <string name="event_code_error_unexpected">Nešto nije u redu. Pokušaj ponovo.</string>
-    <string name="event_code_where">Nalazi se u uputstvu za ulaz od organizatora, ili u administraciji događaja pod Check-in.</string>
 
     <!-- Gate setup -->
     <string name="gate_setup_tickets">Karte</string>
@@ -142,7 +120,6 @@
     <string name="gate_setup_label_why">Beleži se uz svako skeniranje, da se kasnije zna ko je gde ušao.</string>
     <string name="gate_setup_placeholder">Ili upiši naziv ulaza</string>
     <string name="gate_setup_start">Počni skeniranje</string>
-    <string name="gate_setup_wrong_event">Pogrešan događaj? Nazad</string>
     <string-array name="gate_setup_default_gates">
         <item>Glavni</item>
         <item>Sever</item>
@@ -218,7 +195,6 @@
 
     <!-- Close event -->
     <string name="close_event_title">Zatvoriti događaj?</string>
-    <string name="close_event_body">Spisak posetilaca i podaci o kartama za ovaj događaj biće obrisani sa telefona. Prijava ostaje aktivna.</string>
     <string name="close_event_confirm">Zatvori i obriši</string>
     <string name="close_event_cancel">Nastavi skeniranje</string>
     <plurals name="close_event_blocked">
@@ -257,5 +233,74 @@
         <item quantity="one">pre\u00A0%1$d\u00A0sat</item>
         <item quantity="few">pre\u00A0%1$d\u00A0sata</item>
         <item quantity="other">pre\u00A0%1$d\u00A0sati</item>
+    </plurals>
+
+    <!-- Gate code entry, access lost, server log (gate codes, 2026-12-11) -->
+    <string name="code_title">Unesi kod ulaza</string>
+    <string name="code_body">Organizator daje svakom ulazu poseban kod. Radi samo na jednom telefonu — onom koji ga prvi otvori.</string>
+    <string name="code_placeholder">XXXX-XXXX-XXXX-XXXX</string>
+    <string name="code_redeem">Otvori ulaz</string>
+    <string name="code_scan_qr">Skeniraj QR koda</string>
+    <string name="code_use_demo">Koristi demo kod ulaza</string>
+    <string name="code_hint_valid">Izgleda ispravno — dodirni da otvoriš</string>
+    <string name="code_where">Organizatori prave kodove ulaza u Passlify administraciji, pod Check-in → Kodovi ulaza za događaj. Svaki može da se odštampa ili prikaže kao QR.</string>
+    <string name="code_qr_title">Uperi u QR koda ulaza</string>
+    <string name="code_qr_cancel">Otkaži</string>
+    <string name="code_qr_not_a_code">To nije kod ulaza — možda je karta. Uperi u QR sa lista za ulaz.</string>
+    <string name="code_error_invalid_title">Kod nije prepoznat</string>
+    <string name="code_error_invalid_body">Uporedi ga sa listom, znak po znak. O i 0, I i 1 se ovde računaju kao isti; slovo U se nikad ne pojavljuje u kodu.</string>
+    <string name="code_error_used_title">Ovaj kod je već u upotrebi</string>
+    <string name="code_error_used_body">Kod radi na jednom telefonu, jednom — čak i kad taj telefon zatvori događaj. Zatraži od organizatora novi kod za ovaj telefon.</string>
+    <string name="code_error_revoked_title">Ovaj kod je opozvan</string>
+    <string name="code_error_revoked_body">Organizator je isključio ovaj kod. Zatraži novi.</string>
+    <string name="code_error_not_open_title">Ulaz još nije otvoren</string>
+    <string name="code_error_not_open_body">Ovaj kod počinje da radi %1$s. Pokušaj tada.</string>
+    <string name="code_error_not_open_body_unknown">Ovaj kod počinje da radi bliže događaju. Pokušaj kasnije.</string>
+    <string name="code_error_closed_title">Ulaz je zatvoren</string>
+    <string name="code_error_closed_body">Ulazak na ovaj događaj je završen, pa njegovi kodovi više ne rade.</string>
+    <string name="code_error_not_active_title">Događaj nije aktivan</string>
+    <string name="code_error_not_active_body">Događaj je u pripremi, otkazan ili završen, pa njegovi kodovi ulaza ne rade. Proveri sa organizatorom.</string>
+    <string name="code_error_rate_title">Previše pokušaja</string>
+    <string name="code_error_rate_body">Sačekaj minut, pa pokušaj ponovo.</string>
+    <string name="code_error_offline_title">Nema veze</string>
+    <string name="code_error_offline_body">Za otvaranje ulaza internet je potreban jednom. Posle toga skeniranje radi i bez veze.</string>
+    <string name="code_error_unexpected_title">Ulaz nije mogao da se otvori</string>
+    <string name="code_error_unexpected_body">Nešto nije u redu na serveru. Pokušaj ponovo; ako se ponavlja, javi organizatoru (%1$s).</string>
+    <string name="close_event_body">Spisak gostiju i zapis skeniranja za ovaj događaj biće obrisani sa telefona, a njegov kod ulaza prestaje da radi. Za ponovno skeniranje treba ti novi kod.</string>
+    <string name="close_event_cancel_short">Nazad</string>
+    <string name="gate_setup_wrong_event">Nije tvoj događaj? Zatvori ga</string>
+    <string name="gate_setup_open_until">Ovaj kod radi do %1$s.</string>
+    <string name="gate_setup_debug_jwt">Debug sesija preko nalepljenog JWT-a — nije kod ulaza.</string>
+    <string name="gate_setup_manifest_downloading">Preuzimanje spiska gostiju…</string>
+    <string name="gate_setup_manifest_downloading_body">Možeš odmah da počneš — dok ne stigne, skeniranja idu preko mreže.</string>
+    <string name="gate_setup_manifest_failed_title">Spisak gostiju nije preuzet</string>
+    <string name="gate_setup_manifest_failed_body">Možeš da skeniraš dok si na mreži. Za proveru bez veze potreban je spisak; pokušava ponovo sam.</string>
+    <string name="gate_setup_manifest_failed_offline">Nema veze. Moći ćeš da skeniraš kad se veza vrati; za proveru bez veze potreban je spisak.</string>
+    <string name="gate_setup_manifest_stale">Osvežavanje nije uspelo — koristi se kopija koja je već na telefonu.</string>
+    <string name="gate_setup_retry">Ponovi</string>
+    <string name="lost_revoked_title">Ovaj kod je opozvan</string>
+    <string name="lost_revoked_body">Organizator je isključio kod ulaza ovog telefona, pa je skeniranje zaustavljeno. Zatraži novi kod.</string>
+    <string name="lost_closed_title">Ulaz je zatvoren</string>
+    <string name="lost_closed_body">Ulazak na ovaj događaj je završen, pa je skeniranje na ovom telefonu zaustavljeno.</string>
+    <string name="lost_invalid_title">Ovaj telefon više nije na ulazu</string>
+    <string name="lost_invalid_body">Server više ne prihvata kod ovog telefona, pa je skeniranje zaustavljeno. Zatraži od organizatora novi kod.</string>
+    <string name="lost_all_synced">Sva skeniranja sa ovog telefona su stigla na server.</string>
+    <string name="lost_unsynced_body">Ovi ljudi su pušteni dok nije bilo veze i više ne mogu da se pošalju sa ovim kodom. Daj organizatoru njihova imena.</string>
+    <string name="lost_unknown_name">Na karti nema imena</string>
+    <string name="lost_close">Zatvori i unesi novi kod</string>
+    <string name="lost_close_confirm">Obriši ih i zatvori</string>
+    <string name="activity_tab_server">Server</string>
+    <string name="activity_server_note">Šta je server zabeležio sa ovog telefona.</string>
+    <string name="activity_server_empty">Server još nema skeniranja sa ovog telefona.</string>
+    <string name="activity_server_error">Zapis sa servera nije učitan. Proveri vezu.</string>
+    <plurals name="lost_unsynced">
+        <item quantity="one">%1$d skeniranje nije stiglo na server.</item>
+        <item quantity="few">%1$d skeniranja nisu stigla na server.</item>
+        <item quantity="other">%1$d skeniranja nije stiglo na server.</item>
+    </plurals>
+    <plurals name="lost_close_warning">
+        <item quantity="one">Ovo briše %1$d neposlato skeniranje sa telefona. Proveri da organizator ima ime.</item>
+        <item quantity="few">Ovo briše %1$d neposlata skeniranja sa telefona. Proveri da organizator ima imena.</item>
+        <item quantity="other">Ovo briše %1$d neposlatih skeniranja sa telefona. Proveri da organizator ima imena.</item>
     </plurals>
 </resources>

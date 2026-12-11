@@ -3,6 +3,11 @@ package com.passlify.gate.ui.scanner
 import android.Manifest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -158,6 +163,7 @@ fun ScannerScreen(
                 torchOn = state.torchOn,
                 torchAvailable = state.torchAvailable,
                 demoEnabled = demo.enabled,
+                demoLabel = if (demo.demoMode) R.string.scanner_demo else R.string.scanner_debug,
                 demoOpen = panelOpen,
                 onToggleTorch = viewModel::toggleTorch,
                 onFlipCamera = viewModel::flipCamera,
@@ -287,6 +293,7 @@ private fun ScannerControls(
     torchOn: Boolean,
     torchAvailable: Boolean,
     demoEnabled: Boolean,
+    @androidx.annotation.StringRes demoLabel: Int,
     demoOpen: Boolean,
     onToggleTorch: () -> Unit,
     onFlipCamera: () -> Unit,
@@ -311,7 +318,7 @@ private fun ScannerControls(
                 ) {
                     Icon(if (demoOpen) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.Science, null,
                         tint = PasslifyColors.PrimarySoftFg, modifier = Modifier.size(17.dp))
-                    Text(stringResource(R.string.scanner_demo), color = PasslifyColors.PrimarySoftFg,
+                    Text(stringResource(demoLabel), color = PasslifyColors.PrimarySoftFg,
                         style = MaterialTheme.typography.labelLarge)
                 }
             } else {
@@ -349,11 +356,13 @@ private fun DemoPanel(demo: DemoControls, online: Boolean, onScan: (String) -> U
             .border(1.dp, PasslifyColors.Border, RoundedCornerShape(18.dp)).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.scanner_demo_title), style = MaterialTheme.typography.titleSmall,
+            Text(stringResource(if (demo.demoMode) R.string.scanner_demo_title else R.string.scanner_debug_title), style = MaterialTheme.typography.titleSmall,
                 color = PasslifyColors.Text, modifier = Modifier.weight(1f))
-            NetworkToggle(online, demo::setOnline)
+            if (demo.demoMode) NetworkToggle(online, demo::setOnline)
         }
         Spacer(Modifier.height(10.dp))
+        ManualEntry(onScan)
+        if (demo.scanOptions.isNotEmpty()) Spacer(Modifier.height(10.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             demo.scanOptions.forEach { option ->
                 val tint = when (option.tone) {
@@ -372,6 +381,34 @@ private fun DemoPanel(demo: DemoControls, online: Boolean, onScan: (String) -> U
                 }
             }
         }
+    }
+}
+
+/** Debug: paste a real ticket's QR token — the emulator has no ticket to point a camera at. */
+@Composable
+private fun ManualEntry(onScan: (String) -> Unit) {
+    var raw by remember { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(PasslifyColors.Raised).padding(10.dp),
+        ) {
+            if (raw.isEmpty()) {
+                Text(stringResource(R.string.scanner_debug_manual), style = MaterialTheme.typography.labelMedium, color = PasslifyColors.Text4)
+            }
+            BasicTextField(
+                value = raw, onValueChange = { raw = it }, singleLine = true,
+                textStyle = MaterialTheme.typography.labelMedium.copy(color = PasslifyColors.Text),
+                cursorBrush = SolidColor(PasslifyColors.Primary), modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.scanner_debug_scan), style = MaterialTheme.typography.labelLarge, color = PasslifyColors.PrimarySoftFg,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = raw.isNotBlank()) {
+                onScan(raw.trim())
+                raw = ""
+            }.padding(10.dp),
+        )
     }
 }
 

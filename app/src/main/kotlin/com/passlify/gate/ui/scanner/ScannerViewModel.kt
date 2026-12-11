@@ -100,7 +100,7 @@ class ScannerViewModel @Inject constructor(
         val online = connectivity.online.value
 
         when (val outcome = pipeline.submit(raw, active.event.id, active.gate, online = online)) {
-            is ScanOutcome.Decided -> present(outcome.verdict, active.gate)
+            is ScanOutcome.Decided -> present(outcome.verdict, active.gate, outcome.scanId)
             is ScanOutcome.NeedsServer ->
                 if (online) askServer(outcome.token, active) else cantVerify(active.gate)
             // A badge still in frame, a scan during the cooldown, or empty input. Show nothing and
@@ -125,11 +125,14 @@ class ScannerViewModel @Inject constructor(
                     }
                     // Transport failure → the offline path. Never rendered as a refusal.
                     ServerAnswer.Unreachable -> when (val o = pipeline.decideOffline(token, active.event.id, active.gate)) {
-                        is ScanOutcome.Decided -> present(o.verdict, active.gate)
+                        is ScanOutcome.Decided -> present(o.verdict, active.gate, o.scanId)
                         is ScanOutcome.NeedsServer -> cantVerify(active.gate)
                         is ScanOutcome.Failed -> failed(active.gate)
                         is ScanOutcome.Ignored -> Unit
                     }
+                    // This device was refused (code revoked, gate closed). Not a verdict about the
+                    // ticket and not an offline fallback either — the session now blocks scanning.
+                    ServerAnswer.AccessLost -> Unit
                 }
             } finally {
                 inFlight = false
@@ -138,10 +141,10 @@ class ScannerViewModel @Inject constructor(
         }
     }
 
-    private fun present(verdict: Verdict, gate: String?) {
-        // An offline admit was durably recorded by the pipeline before we got here; the log
-        // entry is its queue row (PENDING), written before the green screen too.
-        journal.log(ScanRecord.of(UUID.randomUUID().toString(), verdict, Instant.now(), gate))
+    private fun present(verdict: Verdict, gate: String?, scanId: String? = null) {
+        // An offline admit was durably queued by the pipeline before we got here, under [scanId];
+        // logging with the same id fills in that queue row's display fields rather than adding one.
+        journal.log(ScanRecord.of(scanId ?: UUID.randomUUID().toString(), verdict, Instant.now(), gate))
         feedback.signal(verdict)
         recount()
         show(verdict = verdict)

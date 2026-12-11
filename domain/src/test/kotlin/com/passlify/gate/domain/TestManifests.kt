@@ -16,8 +16,8 @@ class RecordingManifest(vararg entries: Pair<String, ManifestEntry>) : TicketMan
     private val map = entries.toMap().toMutableMap()
     override fun lookup(ticketId: String) = map[ticketId]
     override fun all() = map.values.toList()
-    override fun recordAdmission(ticketId: String, gate: String?, at: Instant) {
-        map[ticketId] = map.getValue(ticketId).copy(localUsedAt = at, localUsedGate = gate)
+    override fun recordAdmission(admission: Admission) {
+        map[admission.ticketId] = map.getValue(admission.ticketId).copy(localUsedAt = admission.at, localUsedGate = admission.gate)
     }
 }
 

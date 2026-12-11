@@ -23,9 +23,11 @@ class ScanPipelineTest {
     /** Records what it was told, and can be made to fail on demand. */
     private class SpyRecorder(var failWith: Throwable? = null) : ScanRecorder {
         val calls = mutableListOf<Triple<String, String?, Instant>>()
-        override fun recordAdmission(ticketId: String, gate: String?, at: Instant) {
+        val admissions = mutableListOf<Admission>()
+        override fun recordAdmission(admission: Admission) {
             failWith?.let { throw it }
-            calls += Triple(ticketId, gate, at)
+            calls += Triple(admission.ticketId, admission.gate, admission.at)
+            admissions += admission
         }
     }
 
@@ -37,7 +39,7 @@ class ScanPipelineTest {
     ): Pair<ScanPipeline, ScanGate> {
         val gate = ScanGate(monotonic)
         val resolver = LocalVerdictResolver(QrTokenDecoder(), manifestOf(*entries))
-        return ScanPipeline(gate, resolver, recorder, clock) to gate
+        return ScanPipeline(gate, resolver, recorder, clock, newScanId = { "scan-1" }) to gate
     }
 
     private fun submit(p: ScanPipeline, scanned: String? = TokenFixtures.token(), gateLabel: String? = "North") =
@@ -54,6 +56,19 @@ class ScanPipelineTest {
             .verdict.shouldBeInstanceOf<Verdict.AllowedProvisional>()
 
         recorder.calls shouldBe listOf(Triple(TokenFixtures.TICKET_ID, "North", now))
+    }
+
+    @Test
+    fun `an offline admit is queued with its scan id and the raw token, and the outcome carries that id`() {
+        val recorder = SpyRecorder()
+        val (p, _) = pipeline(recorder, TokenFixtures.TICKET_ID to entry())
+        val token = TokenFixtures.token()
+
+        val outcome = submit(p, token).shouldBeInstanceOf<ScanOutcome.Decided>()
+
+        outcome.scanId shouldBe "scan-1"
+        recorder.admissions.single().scanId shouldBe "scan-1"
+        recorder.admissions.single().qrToken shouldBe token
     }
 
     @Test

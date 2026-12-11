@@ -20,8 +20,12 @@ android {
         applicationId = "com.passlify.gate"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0-P0"
+        versionCode = 2
+        versionName = "0.2.0"
+
+        // The backend. Release: the production API (a placeholder until production is deployed).
+        // Debug overrides it below and lets the hidden Server settings change it at runtime.
+        buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://api.passlify.com\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -30,6 +34,9 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // The host machine as the Android emulator sees it. A real phone uses the laptop's LAN
+            // address instead (Server settings → long-press the logo on the code screen).
+            buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://10.0.2.2:8081\"")
         }
         release {
             isMinifyEnabled = true
@@ -84,6 +91,7 @@ dependencies {
 
     implementation(libs.accompanist.permissions)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

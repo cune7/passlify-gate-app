@@ -38,7 +38,7 @@ object ScanMapper {
 
     private fun TicketInfoDto.toDomain() = ScannedTicket(
         ticketId = id,
-        serialSuffix = serialNumber?.takeLast(SERIAL_SUFFIX_LENGTH),
+        serialSuffix = serialNumber?.let(::serialSuffixOf),
         ticketTypeName = ticketTypeName,
         attendeeName = attendeeName,
         // On ALREADY_USED the backend puts the original admission in `firstUsedAt`; `usedAt`
@@ -60,5 +60,14 @@ object ScanMapper {
     /** A timestamp we can't parse must not take down the door. */
     private fun String.toInstantOrNull(): Instant? = runCatching { Instant.parse(this) }.getOrNull()
 
-    private const val SERIAL_SUFFIX_LENGTH = 4
+}
+
+/**
+ * The part of a serial an operator reads back: the last dash-separated segment (`PASS-A1B2C3-002` →
+ * `002`), which is exactly the manifest's `sn` — so a ticket shows the same suffix whether it was
+ * decided online, offline or seen in the server log. Falls back to the last four characters.
+ */
+fun serialSuffixOf(serial: String): String? {
+    val s = serial.trim().takeIf { it.isNotEmpty() } ?: return null
+    return s.substringAfterLast('-').takeIf { it.isNotEmpty() && it.length < s.length } ?: s.takeLast(4)
 }

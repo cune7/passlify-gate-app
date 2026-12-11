@@ -1,6 +1,9 @@
 package com.passlify.gate.ui.activity
 
 import androidx.compose.foundation.background
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +76,7 @@ import com.passlify.gate.ui.verdict.copy
  */
 @Composable
 fun ActivityScreen(
+    eventId: String,
     gate: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -99,6 +103,11 @@ fun ActivityScreen(
         when (tab) {
             ActivityTab.SCANS -> ScansTab(records, filter) { viewModel.filter.value = it }
             ActivityTab.SYNC -> SyncTab(records, sync, online, viewModel::syncNow)
+            ActivityTab.SERVER -> {
+                val server by viewModel.server.collectAsStateWithLifecycle()
+                LaunchedEffect(eventId) { viewModel.loadServer(eventId, gate) }
+                ServerTab(server) { viewModel.loadServer(eventId, gate) }
+            }
         }
     }
 }
@@ -106,7 +115,11 @@ fun ActivityScreen(
 @Composable
 private fun Tabs(tab: ActivityTab, sync: SyncState, onChange: (ActivityTab) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        listOf(ActivityTab.SCANS to R.string.activity_tab_scans, ActivityTab.SYNC to R.string.activity_tab_sync).forEach { (t, label) ->
+        listOf(
+            ActivityTab.SCANS to R.string.activity_tab_scans,
+            ActivityTab.SYNC to R.string.activity_tab_sync,
+            ActivityTab.SERVER to R.string.activity_tab_server,
+        ).forEach { (t, label) ->
             val selected = t == tab
             Column(Modifier.weight(1f).clickable { onChange(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -151,6 +164,44 @@ private fun ScansTab(records: List<ScanRecord>, filter: LogFilter, onFilter: (Lo
         items(shown, key = { it.id }) { r ->
             LogRow(r)
             HorizontalDivider(color = PasslifyColors.Border.copy(alpha = 0.6f), modifier = Modifier.padding(start = 68.dp))
+        }
+    }
+}
+
+/**
+ * What the server recorded from this phone (`GET /events/{id}/scans`, DEP-028) — the check that a
+ * synced admission really landed, and the only view of this device's log that survives a wipe of
+ * the phone. Loaded on open, never cached.
+ */
+@Composable
+private fun ServerTab(state: ServerLog, onRetry: () -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Text(stringResource(R.string.activity_server_note), style = MaterialTheme.typography.bodySmall, color = PasslifyColors.Text3,
+                modifier = Modifier.padding(16.dp))
+        }
+        when (state) {
+            ServerLog.Loading -> item {
+                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = PasslifyColors.Primary)
+                }
+            }
+            is ServerLog.Failed -> item {
+                Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.activity_server_error), color = PasslifyColors.Text3, textAlign = TextAlign.Center)
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.gate_setup_retry), color = PasslifyColors.PrimarySoftFg) }
+                }
+            }
+            is ServerLog.Loaded -> {
+                if (state.rows.isEmpty()) item {
+                    Text(stringResource(R.string.activity_server_empty), color = PasslifyColors.Text3, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(40.dp))
+                }
+                items(state.rows, key = { it.id }) { r ->
+                    LogRow(r)
+                    HorizontalDivider(color = PasslifyColors.Border.copy(alpha = 0.6f), modifier = Modifier.padding(start = 68.dp))
+                }
+            }
         }
     }
 }

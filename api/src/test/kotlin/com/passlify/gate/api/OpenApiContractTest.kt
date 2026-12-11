@@ -1,6 +1,18 @@
 package com.passlify.gate.api
 
+import com.passlify.gate.api.dto.GateRedeemRequestDto
+import com.passlify.gate.api.dto.GateRedeemResponseDto
+import com.passlify.gate.api.dto.ManifestEntryDto
+import com.passlify.gate.api.dto.ManifestTicketTypeDto
+import com.passlify.gate.api.dto.PageTicketScanResponseDto
+import com.passlify.gate.api.dto.ScanBatchEntryDto
+import com.passlify.gate.api.dto.ScanBatchRequestDto
+import com.passlify.gate.api.dto.ScanBatchResponseDto
+import com.passlify.gate.api.dto.ScanBatchResultDto
 import com.passlify.gate.api.dto.ScanDenyReasonDto
+import com.passlify.gate.api.dto.ScanManifestResponseDto
+import com.passlify.gate.api.dto.ScannableEventSummaryDto
+import com.passlify.gate.api.dto.TicketScanResponseDto
 import com.passlify.gate.api.dto.ScanRequestDto
 import com.passlify.gate.api.dto.ScanResponseDto
 import com.passlify.gate.api.dto.ScanResultDto
@@ -20,6 +32,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.serializer
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -66,20 +79,54 @@ class OpenApiContractTest {
     @DisplayName("ScanSummaryResponse matches the contract")
     fun scanSummary() = assertMatches<ScanSummaryResponseDto>("ScanSummaryResponse")
 
+    @Test fun scanManifest() = assertMatches<ScanManifestResponseDto>("ScanManifestResponse")
+    @Test fun manifestEntry() = assertMatches<ManifestEntryDto>("ManifestEntry")
+    @Test fun manifestTicketType() = assertMatches<ManifestTicketTypeDto>("ManifestTicketType")
+    @Test fun batchRequest() = assertMatches<ScanBatchRequestDto>("ScanBatchRequest")
+    @Test fun batchEntry() = assertMatches<ScanBatchEntryDto>("Entry")
+    @Test fun batchResponse() = assertMatches<ScanBatchResponseDto>("ScanBatchResponse")
+    @Test fun batchResult() = assertMatches<ScanBatchResultDto>("Result")
+    @Test fun scanHistoryPage() = assertMatches<PageTicketScanResponseDto>("PageTicketScanResponse")
+    @Test fun scanHistoryRow() = assertMatches<TicketScanResponseDto>("TicketScanResponse")
+    @Test fun eventByCode() = assertMatches<ScannableEventSummaryDto>("ScannableEventSummary")
+
+    @Test
+    fun `the gate-app endpoints we call exist, with the schemas we decode`() {
+        responseSchema("get", "/api/v1/events/{id}/scan-manifest") shouldBe "ScanManifestResponse"
+        responseSchema("post", "/api/v1/scan/batch") shouldBe "ScanBatchResponse"
+        responseSchema("get", "/api/v1/events/{id}/scans") shouldBe "PageTicketScanResponse"
+        responseSchema("get", "/api/v1/events/by-code/{code}") shouldBe "ScannableEventSummary"
+        responseSchema("post", "/api/v1/scan") shouldBe "ScanResponse"
+    }
+
     @Test
     fun `required request fields are non-nullable in the DTO`() {
-        val required = schemas.getValue("ScanRequest").jsonObject["required"]
-            ?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+        assertRequiredNonNull<ScanRequestDto>("ScanRequest")
+        assertRequiredNonNull<ScanBatchRequestDto>("ScanBatchRequest")
+        assertRequiredNonNull<ScanBatchEntryDto>("Entry")
+    }
 
-        val descriptor = serializer<ScanRequestDto>().descriptor
-        val nullableRequired = required.filter { name ->
-            val i = descriptor.getElementIndex(name)
-            i >= 0 && descriptor.getElementDescriptor(i).isNullable
-        }
+    @Test
+    fun `the batch's verdict enums match the contract`() {
+        enumValuesOf("Entry", "localVerdict") shouldBe ScanResultDto.entries.map { it.name }.toSet()
+        enumValuesOf("Result", "result") shouldBe ScanResultDto.entries.map { it.name }.toSet()
+        enumValuesOf("Result", "reason") shouldBe ScanDenyReasonDto.entries.map { it.name }.toSet()
+        enumValuesOf("ManifestEntry", "s") shouldBe TicketStatusDto.entries.map { it.name }.toSet()
+    }
 
-        withClue("contract requires $required; these are nullable in ScanRequestDto") {
-            nullableRequired.shouldBeEmpty()
-        }
+    /**
+     * `POST /gate/redeem` is agreed (gate-codes contract, 2026-12-11) but not built yet. This
+     * **skips, visibly**, until the backend publishes the path — then it checks our DTOs against
+     * whatever schemas the backend chose, in both directions, like every other shape here.
+     */
+    @Test
+    fun `gate redeem matches the contract once the backend publishes it`() {
+        val op = paths["/api/v1/gate/redeem"]?.jsonObject?.get("post")?.jsonObject
+        assumeTrue(op != null, "POST /api/v1/gate/redeem is not in openapi.json yet — gate codes pending backend")
+        val request = op!!["requestBody"]!!.jsonObject["content"]!!.jsonObject.values.first()
+            .jsonObject["schema"]!!.jsonObject["\$ref"]!!.jsonPrimitive.content.substringAfterLast('/')
+        assertMatches<GateRedeemRequestDto>(request)
+        assertMatches<GateRedeemResponseDto>(responseSchema("post", "/api/v1/gate/redeem")!!)
     }
 
     // --- enums --------------------------------------------------------------------------
@@ -114,6 +161,29 @@ class OpenApiContractTest {
     }
 
     // --- helpers ------------------------------------------------------------------------
+
+    private val paths: JsonObject by lazy {
+        Json.parseToJsonElement(locateContract().readText()).jsonObject.getValue("paths").jsonObject
+    }
+
+    private fun responseSchema(method: String, path: String): String? =
+        paths[path]?.jsonObject?.get(method)?.jsonObject?.get("responses")?.jsonObject
+            ?.entries?.firstOrNull { it.key.startsWith("2") }?.value?.jsonObject
+            ?.get("content")?.jsonObject?.values?.firstOrNull()?.jsonObject
+            ?.get("schema")?.jsonObject?.get("\$ref")?.jsonPrimitive?.content?.substringAfterLast('/')
+
+    private inline fun <reified T> assertRequiredNonNull(schemaName: String) {
+        val required = schemas.getValue(schemaName).jsonObject["required"]
+            ?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+        val descriptor = serializer<T>().descriptor
+        val nullableRequired = required.filter { name ->
+            val i = descriptor.getElementIndex(name)
+            i >= 0 && descriptor.getElementDescriptor(i).isNullable
+        }
+        withClue("contract requires $required; these are nullable in the DTO for $schemaName") {
+            nullableRequired.shouldBeEmpty()
+        }
+    }
 
     private inline fun <reified T> assertMatches(schemaName: String) {
         val schema = schemas[schemaName]?.jsonObject

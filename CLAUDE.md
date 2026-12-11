@@ -2,11 +2,14 @@
 
 Kotlin + Jetpack Compose — **Passlify Gate**, the native Android app that gate operators point at a
 ticket QR code to get an admit/refuse verdict, **including with no internet**. CameraX + ML Kit,
-Room, AppAuth. Talks only to `passlify-core-service`. One of five side-by-side repos under
+OkHttp, Keystore-encrypted storage. **No login** — a redeemed gate code is the only credential.
+Talks only to `passlify-core-service`. One of five side-by-side repos under
 `~/repo/passlify/`.
 
-> **Status: specified, not scaffolded.** `GATE_APP_SPEC.md` is complete and Spec Kit is initialized;
-> there is no app code yet. GATE-T1 (the API-free scaffold) is first and is **not blocked**.
+> **Status (2026-12-11): wired to the real backend.** Manifest, online scan, batch sync and history
+> are verified against the local backend; the gate-code endpoints (`/gate/redeem`, `/gate/close`,
+> `X-Passlify-Gate-Token`) are built to the agreed contract but not yet on the backend. See
+> `../passlify-spec/projects/passlify-gate-app/CURRENT_STATE.md`.
 
 ## Identity & write scope
 You are the **passlify-gate-app** agent. **Default write scope:** this repo + this project's
@@ -67,15 +70,17 @@ and ask — never reach into another repo.
   belong here.
 
 ## Blocked vs. ready
-**The flow:** sign in once per shift → paste an **event code** (`Event.publicId`) → set a gate label
-→ scan → **roster** (who's in, who isn't, by tier) → close event (wipes local data, keeps the
-session).
+**The flow (gate codes, user decision 2026-12-11):** type or scan a **gate code** (one code binds one
+device, forever) → confirm the event + door, manifest downloads → scan → **roster** → close event
+(`POST /gate/close`, wipes local data; the next start needs a new code). A 401 on any device call
+(code revoked / gate closed) **blocks scanning** but keeps unsynced scans visible until closed.
+The contract lives in `../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md`.
 
-Ready now: **GATE-T1** — Gradle/Compose scaffold, **dark Passlify theme**, CameraX + ML Kit decode
-against a locally-generated QR, three-state verdict model + full-bleed overlay, feedback,
-dedup/cooldown. Deliberately API-free.
-Blocked: GATE-T2/T3 (**DEP-031 / DEP-024 / DEP-032**), GATE-T4 + T4b (**DEP-026**), GATE-T5
-(**DEP-027**).
+Done: scaffold, theme, scan pipeline, roster, the gate-code flow, live manifest/scan/batch/history.
+Waiting on the backend: `POST /gate/redeem` + `/gate/close` + the `X-Passlify-Gate-Token` header —
+until then debug builds open events with a pasted organizer JWT (Server settings / `debug_jwt`).
+Next in this repo: Room + SQLCipher in place of the encrypted-file store (spec §8), WorkManager
+for sync while backgrounded.
 
 Port the tuned constants from `../passlify-admin-ui/src/features/events/checkin/useCheckIn.ts`
 (dedup 3500ms, cooldown 1400ms) — they were tuned at real doors. Don't re-derive them.

@@ -1,5 +1,6 @@
 package com.passlify.gate.demo
 
+import com.passlify.gate.domain.Admission
 import com.passlify.gate.domain.ManifestEntry
 import com.passlify.gate.domain.ScanRecorder
 import com.passlify.gate.domain.TicketManifest
@@ -37,12 +38,12 @@ class DemoTicketManifest @Inject constructor(
 
     override fun all(): List<ManifestEntry> = entries.values.toList()
 
-    override fun recordAdmission(ticketId: String, gate: String?, at: Instant) {
+    override fun recordAdmission(admission: Admission) {
         if (failNextRecord) {
             failNextRecord = false
             error("demo: simulated storage failure")
         }
-        entries.computeIfPresent(ticketId) { _, e -> e.copy(localUsedAt = at, localUsedGate = gate) }
+        entries.computeIfPresent(admission.ticketId) { _, e -> e.copy(localUsedAt = admission.at, localUsedGate = admission.gate) }
     }
 
     override fun recordConfirmed(ticketId: String, gate: String?, at: Instant) {

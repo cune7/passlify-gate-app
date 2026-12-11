@@ -29,4 +29,4 @@ class GateNavigator @Inject constructor() {
 
 enum class Detour { NONE, ROSTER, ACTIVITY }
 
-enum class ActivityTab { SCANS, SYNC }
+enum class ActivityTab { SCANS, SYNC, SERVER }

@@ -2,18 +2,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Passlify Gate</string>
 
-    <!-- Sign in -->
-    <string name="signin_eyebrow">Door check-in</string>
-    <string name="signin_title">Every ticket, checked in a second.</string>
-    <string name="signin_body">Online or off. Sign in once per shift — switching events keeps you signed in.</string>
-    <string name="signin_button">Sign in with Passlify</string>
-    <string name="signin_demo_note">Demo build · signs in as %1$s</string>
-    <string name="signin_showcase_valid">Valid ticket</string>
-    <string name="signin_showcase_scan">Marko Petrović · VIP · Glavni ulaz A</string>
-    <string name="signin_showcase_checked_in">Checked in</string>
-    <string name="signin_showcase_ticket_kind">Concert · Standing</string>
-    <string name="signin_showcase_meta">Tonight · Hala Ciklon, Beograd</string>
-    <string name="signin_showcase_ticket_tier">VIP · Standing</string>
 
     <!-- Scanner -->
     <string name="scanner_hint">Point the camera at a ticket QR code</string>
@@ -99,11 +87,6 @@
     <string name="needs_server_detail">Not in the ticket list and no connection — nothing can confirm this ticket. Ask them to wait, or call a supervisor.</string>
 
     <!-- Event code entry -->
-    <string name="event_code_title">Open an event</string>
-    <string name="event_code_body">Enter the event code you were given.</string>
-    <string name="event_code_placeholder">EVENT CODE</string>
-    <string name="event_code_open">Open event</string>
-    <string name="event_code_use_demo">Use the demo event code</string>
     <plurals name="event_code_hint_length">
         <item quantity="one">%1$d character</item>
         <item quantity="other">%1$d characters</item>
@@ -117,11 +100,6 @@
         <item quantity="other">%1$d too many</item>
     </plurals>
     <string name="event_code_hint_bad_chars">Not part of a code: %1$s</string>
-    <string name="event_code_error_not_found">No event for that code, or you don\'t have access to it.</string>
-    <string name="event_code_error_unauthorized">Your session expired. Sign in again.</string>
-    <string name="event_code_error_offline">No connection. Opening an event needs one.</string>
-    <string name="event_code_error_unexpected">Something went wrong. Try again.</string>
-    <string name="event_code_where">It\'s on the door brief from the organizer, or in the event\'s admin under Check-in.</string>
 
     <!-- Gate setup -->
     <string name="gate_setup_tickets">Tickets</string>
@@ -137,7 +115,6 @@
     <string name="gate_setup_label_why">Recorded with every scan, so you can tell later where someone came in.</string>
     <string name="gate_setup_placeholder">Or type a door name</string>
     <string name="gate_setup_start">Start scanning</string>
-    <string name="gate_setup_wrong_event">Wrong event? Go back</string>
     <!-- Suggested door names when the event has no registered gates. -->
     <string-array name="gate_setup_default_gates">
         <item>Main</item>
@@ -211,7 +188,6 @@
 
     <!-- Close event -->
     <string name="close_event_title">Close this event?</string>
-    <string name="close_event_body">The attendee list and ticket data for this event will be deleted from this phone. You stay signed in.</string>
     <string name="close_event_confirm">Close and delete</string>
     <string name="close_event_cancel">Keep scanning</string>
     <plurals name="close_event_blocked">
@@ -245,4 +221,93 @@
         <item quantity="one">%1$d h ago</item>
         <item quantity="other">%1$d h ago</item>
     </plurals>
+
+    <!-- Gate code entry, access lost, server log (gate codes, 2026-12-11) -->
+    <string name="code_title">Enter your gate code</string>
+    <string name="code_body">The organizer gives every door its own code. It works on one phone only — the first one to open it.</string>
+    <string name="code_placeholder">XXXX-XXXX-XXXX-XXXX</string>
+    <string name="code_redeem">Open the gate</string>
+    <string name="code_scan_qr">Scan the code\'s QR</string>
+    <string name="code_use_demo">Use the demo gate code</string>
+    <string name="code_hint_valid">Looks right — tap to open</string>
+    <string name="code_where">Organizers create gate codes in Passlify admin, under the event\'s Check-in → Gate codes. Each one can be printed or shown as a QR.</string>
+    <string name="code_qr_title">Point at the gate code\'s QR</string>
+    <string name="code_qr_cancel">Cancel</string>
+    <string name="code_qr_not_a_code">That\'s not a gate code — it may be a ticket. Point at the QR on the door sheet.</string>
+    <string name="code_error_invalid_title">Code not recognised</string>
+    <string name="code_error_invalid_body">Check it against the sheet, character by character. O and 0, I and 1 count as the same here; U never appears in a code.</string>
+    <string name="code_error_used_title">This code is already in use</string>
+    <string name="code_error_used_body">A code works on one phone, once — even after that phone closes the event. Ask the organizer for a new code for this phone.</string>
+    <string name="code_error_revoked_title">This code was revoked</string>
+    <string name="code_error_revoked_body">The organizer switched this code off. Ask them for a new one.</string>
+    <string name="code_error_not_open_title">The gate isn\'t open yet</string>
+    <string name="code_error_not_open_body">This code starts working on %1$s. Try again then.</string>
+    <string name="code_error_not_open_body_unknown">This code starts working closer to the event. Try again later.</string>
+    <string name="code_error_closed_title">The gate is closed</string>
+    <string name="code_error_closed_body">Check-in for this event is over, so its codes no longer work.</string>
+    <string name="code_error_not_active_title">The event isn\'t live</string>
+    <string name="code_error_not_active_body">The event is a draft, cancelled or finished, so its gate codes don\'t work. Check with the organizer.</string>
+    <string name="code_error_rate_title">Too many attempts</string>
+    <string name="code_error_rate_body">Wait a minute, then try again.</string>
+    <string name="code_error_offline_title">No connection</string>
+    <string name="code_error_offline_body">Opening the gate needs the internet once. After that, scanning works offline too.</string>
+    <string name="code_error_unexpected_title">Couldn\'t open the gate</string>
+    <string name="code_error_unexpected_body">Something went wrong on the server. Try again; if it keeps happening, tell the organizer (%1$s).</string>
+    <string name="close_event_body">The guest list and scan log for this event will be deleted from this phone, and its gate code will stop working. To scan again you\'ll need a new code.</string>
+    <string name="close_event_cancel_short">Back</string>
+    <string name="gate_setup_wrong_event">Not your event? Close it</string>
+    <string name="gate_setup_open_until">This code works until %1$s.</string>
+    <string name="gate_setup_debug_jwt">Debug session on a pasted JWT — not a gate code.</string>
+    <string name="gate_setup_manifest_downloading">Downloading the guest list…</string>
+    <string name="gate_setup_manifest_downloading_body">You can start now — scans go online until it arrives.</string>
+    <string name="gate_setup_manifest_failed_title">Guest list not downloaded</string>
+    <string name="gate_setup_manifest_failed_body">You can scan while online. Offline checks need the list; it keeps retrying.</string>
+    <string name="gate_setup_manifest_failed_offline">No connection. You can scan once you\'re back online; offline checks need the list.</string>
+    <string name="gate_setup_manifest_stale">Couldn\'t refresh it — using the copy already on this phone.</string>
+    <string name="gate_setup_retry">Retry</string>
+    <string name="lost_revoked_title">This code was revoked</string>
+    <string name="lost_revoked_body">The organizer switched off this phone\'s gate code, so scanning has stopped. Ask them for a new code.</string>
+    <string name="lost_closed_title">The gate is closed</string>
+    <string name="lost_closed_body">Check-in for this event has ended, so scanning has stopped on this phone.</string>
+    <string name="lost_invalid_title">This phone is off the gate</string>
+    <string name="lost_invalid_body">The server no longer accepts this phone\'s code, so scanning has stopped. Ask the organizer for a new code.</string>
+    <string name="lost_all_synced">Every scan from this phone reached the server.</string>
+    <string name="lost_unsynced_body">These people were let in while offline and can\'t be uploaded with this code any more. Give the organizer their names.</string>
+    <string name="lost_unknown_name">No name on the ticket</string>
+    <string name="lost_close">Close and enter a new code</string>
+    <string name="lost_close_confirm">Delete them and close</string>
+    <string name="activity_tab_server">Server</string>
+    <string name="activity_server_note">What the server recorded from this phone.</string>
+    <string name="activity_server_empty">The server has no scans from this phone yet.</string>
+    <string name="activity_server_error">Couldn\'t load the server\'s log. Check the connection.</string>
+    <plurals name="lost_unsynced">
+        <item quantity="one">%1$d scan never reached the server.</item>
+        <item quantity="other">%1$d scans never reached the server.</item>
+    </plurals>
+    <plurals name="lost_close_warning">
+        <item quantity="one">This deletes %1$d unsynced scan from this phone. Make sure the organizer has the name first.</item>
+        <item quantity="other">This deletes %1$d unsynced scans from this phone. Make sure the organizer has the names first.</item>
+    </plurals>
+
+    <!-- Debug-only tooling: developer copy, deliberately untranslated -->
+    <string name="server_title" translatable="false">Server</string>
+    <string name="server_debug_only" translatable="false">Debug builds only — release always uses https://api.passlify.com.</string>
+    <string name="server_url" translatable="false">Server URL</string>
+    <string name="server_url_hint" translatable="false">Emulator: http://10.0.2.2:8081 · real phone on the same Wi-Fi: http://&lt;laptop LAN IP&gt;:8081</string>
+    <string name="server_url_invalid" translatable="false">Not a usable http(s) URL.</string>
+    <string name="server_save" translatable="false">Save</string>
+    <string name="server_reset" translatable="false">Default</string>
+    <string name="server_mode" translatable="false">Backend</string>
+    <string name="server_mode_live" translatable="false">Live</string>
+    <string name="server_mode_demo" translatable="false">Demo</string>
+    <string name="server_mode_restart" translatable="false">Switching closes the open event and restarts the app.</string>
+    <string name="server_jwt_title" translatable="false">Open with a JWT (until /gate/redeem exists)</string>
+    <string name="server_jwt_body" translatable="false">Paste an organizer\'s Keycloak access token and the event\'s code (publicId). Sent as Authorization: Bearer.</string>
+    <string name="server_jwt_open" translatable="false">Open event with JWT</string>
+    <string name="server_close" translatable="false">Close</string>
+    <string name="server_chip_demo" translatable="false">demo · no network</string>
+    <string name="scanner_debug_manual" translatable="false">Paste a ticket QR token</string>
+    <string name="scanner_debug_scan" translatable="false">Scan</string>
+    <string name="scanner_debug" translatable="false">Debug</string>
+    <string name="scanner_debug_title" translatable="false">Feed a ticket (live backend)</string>
 </resources>
