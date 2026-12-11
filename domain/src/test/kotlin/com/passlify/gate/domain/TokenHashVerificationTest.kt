@@ -26,6 +26,14 @@ class TokenHashVerificationTest {
     fun `the hash is lowercase hex SHA-256 of salt colon token`() {
         // python3 -c "import hashlib;print(hashlib.sha256(b'salt:a.b').hexdigest())"
         TokenHasher.hash("salt", "a.b") shouldBe "82dfdc47a70f7819d68144ce1bb69bb9addcc3442233aafa5e939c18beffd879"
+    }
+
+    @Test
+    fun `the backend's pinned test vector (GATE_APP_INTEGRATION, As implemented)`() {
+        TokenHasher.hash(
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "eyJ0aWQiOiIwZjhjMmE0ZS0xYjNkLTRjNWUtOGY2MC03MTgyOTNhNGI1YzYiLCJldiI6IjExMTExMTExLTIyMjItMzMzMy00NDQ0LTU1NTU1NTU1NTU1NSIsInNuIjoiUEFTUy1BMUIyQzMtMDAxIn0.c2lnbmF0dXJlLXRlc3QtdmVjdG9y",
+        ) shouldBe "d415c5f860b45da23a61591e8f9e9aaf73be50587497361bc06eeac367bb3059"
         TokenHasher.matches(TokenHasher.hash("s", "t").uppercase(), TokenHasher.hash("s", "t")) shouldBe true
     }
 

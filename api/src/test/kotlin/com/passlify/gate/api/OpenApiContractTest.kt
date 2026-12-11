@@ -80,11 +80,7 @@ class OpenApiContractTest {
     fun scanSummary() = assertMatches<ScanSummaryResponseDto>("ScanSummaryResponse")
 
     @Test fun scanManifest() = assertMatches<ScanManifestResponseDto>("ScanManifestResponse")
-    /**
-     * `tokenHash` (SEC-G-01) is optional on our side and may be ahead of the regenerated contract:
-     * it is tolerated as missing from `openapi.json`, and checked like any field once it is there.
-     */
-    @Test fun manifestEntry() = assertMatches<ManifestEntryDto>("ManifestEntry", pendingBackend = setOf("tokenHash"))
+    @Test fun manifestEntry() = assertMatches<ManifestEntryDto>("ManifestEntry")
     @Test fun manifestTicketType() = assertMatches<ManifestTicketTypeDto>("ManifestTicketType")
     @Test fun batchRequest() = assertMatches<ScanBatchRequestDto>("ScanBatchRequest")
     @Test fun batchEntry() = assertMatches<ScanBatchEntryDto>("Entry")
@@ -192,13 +188,13 @@ class OpenApiContractTest {
         }
     }
 
-    private inline fun <reified T> assertMatches(schemaName: String, pendingBackend: Set<String> = emptySet()) {
+    private inline fun <reified T> assertMatches(schemaName: String) {
         val schema = schemas[schemaName]?.jsonObject
             ?: error("Schema '$schemaName' is missing from openapi.json — did the backend rename it?")
         val contractFields = schema.getValue("properties").jsonObject.keys
         val dtoFields = serializer<T>().descriptor.fieldNames()
 
-        val weInvented = dtoFields - contractFields - pendingBackend
+        val weInvented = dtoFields - contractFields
         val weAreMissing = contractFields - dtoFields
 
         withClue(
