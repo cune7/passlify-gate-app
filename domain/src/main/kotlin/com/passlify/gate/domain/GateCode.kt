@@ -89,6 +89,9 @@ value class GateCode private constructor(val value: String) {
         /** Passlify's own QR hosts. Builds add more (staging, a vanity domain) via [classifyScan]'s `allowedHosts`. */
         val DEFAULT_HOSTS: Set<String> = setOf("passlify.com", "www.passlify.com")
 
+        /** A plain DNS name — no escapes, no percent-encoding, no Unicode look-alikes. */
+        private val HOST_NAME = Regex("^[a-z0-9.-]+$")
+
         private val ANY_URL = Regex("""^([a-z][a-z0-9+.-]*)://([^/\s?#]+)(.*)$""", RegexOption.IGNORE_CASE)
 
         /**
@@ -106,10 +109,13 @@ value class GateCode private constructor(val value: String) {
             }
             if (!URL_FORM.matches(trimmed)) return ScannedGateCode.NotACode
             val scheme = url.groupValues[1].lowercase()
-            val host = url.groupValues[2].substringAfterLast('@').substringBefore(':').lowercase().trimEnd('.')
+            // A browser ends the authority at a backslash (WHATWG: `\` is a path separator for http/https),
+            // so `https://evil.example\@passlify.com/…` is evil.example — read it the way the person would.
+            val authority = url.groupValues[2].substringBefore('\\')
+            val host = authority.substringAfterLast('@').substringBefore(':').lowercase().trimEnd('.')
             val allowed = allowedHosts.map { it.trim().lowercase() }.toSet()
             val schemeOk = scheme == "https" || (allowHttp && scheme == "http")
-            if (host !in allowed || !schemeOk) return ScannedGateCode.ForeignHost(host)
+            if (!HOST_NAME.matches(host) || host !in allowed || !schemeOk) return ScannedGateCode.ForeignHost(host)
             return parseOrNull(trimmed)?.let { ScannedGateCode.Code(it) } ?: ScannedGateCode.NotACode
         }
     }

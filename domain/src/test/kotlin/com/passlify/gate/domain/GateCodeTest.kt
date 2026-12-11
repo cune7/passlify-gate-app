@@ -101,6 +101,31 @@ class GateCodeHostTest {
     }
 
     @Test
+    fun `an authority a browser would read differently never passes as a passlify host`() {
+        val code = "7HQZ-3K9M-2XR4-TB8V"
+        // WHATWG URL parsing treats a backslash as a path separator for http(s): the host is evil.example.
+        GateCode.classifyScan("https://evil.example\\@passlify.com/gate/$code", hosts).shouldBeInstanceOf<ScannedGateCode.ForeignHost>()
+        GateCode.classifyScan("https://evil.example%40passlify.com/gate/$code", hosts).shouldBeInstanceOf<ScannedGateCode.ForeignHost>()
+        GateCode.classifyScan("https://evil.example#@passlify.com/gate/$code", hosts) shouldBe ScannedGateCode.ForeignHost("evil.example")
+        GateCode.classifyScan("https://evil.example?@passlify.com/gate/$code", hosts) shouldBe ScannedGateCode.ForeignHost("evil.example")
+        GateCode.classifyScan("https://user:pw@passlify.com:443@evil.example/gate/$code", hosts) shouldBe ScannedGateCode.ForeignHost("evil.example")
+        // Homoglyph host (Cyrillic а): not the same host.
+        GateCode.classifyScan("https://p\u0430sslify.com/gate/$code", hosts).shouldBeInstanceOf<ScannedGateCode.ForeignHost>()
+    }
+
+    @Test
+    fun `an allowed host still accepts the usual spellings`() {
+        val code = "7HQZ-3K9M-2XR4-TB8V"
+        GateCode.classifyScan("https://passlify.com./gate/$code", hosts).shouldBeInstanceOf<ScannedGateCode.Code>()
+        GateCode.classifyScan("https://passlify.com/gate/$code?utm=poster#x", hosts).shouldBeInstanceOf<ScannedGateCode.Code>()
+        GateCode.classifyScan("  https://passlify.com/gate/$code  ", hosts).shouldBeInstanceOf<ScannedGateCode.Code>()
+        GateCode.classifyScan("https://passlify.com/gate/$code", setOf(" PASSLIFY.COM ")).shouldBeInstanceOf<ScannedGateCode.Code>()
+        // A real host with a malformed code is not a code.
+        GateCode.classifyScan("https://passlify.com/gate/NOPE", hosts) shouldBe ScannedGateCode.NotACode
+        GateCode.classifyScan("ftp://passlify.com/gate/$code", hosts, allowHttp = true).shouldBeInstanceOf<ScannedGateCode.ForeignHost>()
+    }
+
+    @Test
     fun `plain http only when allowed`() {
         GateCode.classifyScan("http://passlify.com/gate/7HQZ-3K9M-2XR4-TB8V", hosts).shouldBeInstanceOf<ScannedGateCode.ForeignHost>()
         GateCode.classifyScan("http://passlify.com/gate/7HQZ-3K9M-2XR4-TB8V", hosts, allowHttp = true).shouldBeInstanceOf<ScannedGateCode.Code>()
