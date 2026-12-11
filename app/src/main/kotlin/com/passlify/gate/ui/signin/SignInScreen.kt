@@ -120,7 +120,7 @@ private fun Showcase(modifier: Modifier) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     Text("NEON-7Q4K21-002", style = Mono, fontSize = 11.sp, color = Color.White)
-                    Text("VIP · Standing", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp,
+                    Text(stringResource(R.string.signin_showcase_ticket_tier), style = MaterialTheme.typography.bodySmall, fontSize = 11.sp,
                         color = Color.White.copy(alpha = 0.8f))
                 }
                 Box(Modifier.size(50.dp).clip(RoundedCornerShape(9.dp)).background(Color.White), contentAlignment = Alignment.Center) {

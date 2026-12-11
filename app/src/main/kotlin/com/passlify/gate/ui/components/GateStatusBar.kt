@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,7 +104,7 @@ fun GateStatusBar(
             StatusPill(stringResource(mode.label), mode.tint, icon = mode.icon)
             when {
                 syncing -> StatusPill(stringResource(R.string.status_syncing), PasslifyColors.Info, icon = Icons.Rounded.CloudSync)
-                queued > 0 -> StatusPill(stringResource(R.string.status_queued, queued), PasslifyColors.Warning)
+                queued > 0 -> StatusPill(pluralStringResource(R.plurals.status_queued, queued, queued), PasslifyColors.Warning)
             }
             Spacer(Modifier.weight(1f))
             Text(admitted.grouped(), style = Numbers, fontSize = 18.sp, color = PasslifyColors.Text)

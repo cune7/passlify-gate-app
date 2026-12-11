@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -79,7 +80,7 @@ fun CloseEventDialog(
             when {
                 discarding -> {
                     Spacer(Modifier.height(16.dp))
-                    Warning(stringResource(R.string.close_event_discard_body, sync.pending), PasslifyColors.Danger)
+                    Warning(pluralStringResource(R.plurals.close_event_discard_body, sync.pending, sync.pending), PasslifyColors.Danger)
                     Spacer(Modifier.height(20.dp))
                     PrimaryButton(stringResource(R.string.close_event_discard_confirm), onConfirm, container = PasslifyColors.Danger)
                     Spacer(Modifier.height(10.dp))
@@ -88,7 +89,7 @@ fun CloseEventDialog(
                 blocked -> {
                     Spacer(Modifier.height(16.dp))
                     Warning(
-                        stringResource(R.string.close_event_blocked, sync.pending) + ". " +
+                        pluralStringResource(R.plurals.close_event_blocked, sync.pending, sync.pending) + " " +
                             stringResource(R.string.close_event_blocked_body),
                         PasslifyColors.Warning,
                     )
@@ -101,7 +102,7 @@ fun CloseEventDialog(
                     SecondaryButton(stringResource(R.string.close_event_cancel), onDismiss, Modifier.fillMaxWidth())
                     Spacer(Modifier.height(6.dp))
                     TextButton(onClick = { discarding = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.close_event_discard, sync.pending), color = PasslifyColors.Danger,
+                        Text(pluralStringResource(R.plurals.close_event_discard, sync.pending, sync.pending), color = PasslifyColors.Danger,
                             style = MaterialTheme.typography.labelMedium)
                     }
                 }

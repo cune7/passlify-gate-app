@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Passlify Gate</string>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name" translatable="false">Passlify Gate</string>
 
     <!-- Sign in -->
     <string name="signin_eyebrow">Door check-in</string>
@@ -13,6 +13,7 @@
     <string name="signin_showcase_checked_in">Checked in</string>
     <string name="signin_showcase_ticket_kind">Concert · Standing</string>
     <string name="signin_showcase_meta">Tonight · Hala Ciklon, Beograd</string>
+    <string name="signin_showcase_ticket_tier">VIP · Standing</string>
 
     <!-- Scanner -->
     <string name="scanner_hint">Point the camera at a ticket QR code</string>
@@ -23,6 +24,16 @@
     <string name="scanner_last_scan">Last scan</string>
     <string name="scanner_demo">Demo</string>
     <string name="scanner_demo_title">Simulate a scan</string>
+    <!-- Demo panel buttons (debug builds only). -->
+    <string name="demo_scan_valid">Valid ticket</string>
+    <string name="demo_scan_vip">VIP</string>
+    <string name="demo_scan_used">Already used</string>
+    <string name="demo_scan_refunded">Refunded</string>
+    <string name="demo_scan_wrong_event">Wrong event</string>
+    <string name="demo_scan_not_yet">Not valid yet</string>
+    <string name="demo_scan_unknown">Unknown</string>
+    <string name="demo_scan_forged">Forged</string>
+    <string name="demo_scan_not_a_ticket">Not a ticket</string>
 
     <!-- Camera permission -->
     <string name="camera_permission_title">Camera access needed</string>
@@ -34,7 +45,10 @@
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>
     <string name="status_degraded">No ticket list</string>
-    <string name="status_queued">%1$d queued</string>
+    <plurals name="status_queued">
+        <item quantity="one">%1$d queued</item>
+        <item quantity="other">%1$d queued</item>
+    </plurals>
     <string name="status_syncing">Syncing…</string>
     <string name="status_in">in</string>
     <string name="status_open_roster">Attendee list</string>
@@ -77,6 +91,7 @@
     <string name="verdict_held">Held · tap to dismiss</string>
     <string name="verdict_mode_online">Online</string>
     <string name="verdict_mode_offline">Offline</string>
+    <string name="verdict_ticket_serial">Ticket …%1$s</string>
 
     <string name="scan_failed_title">Scan didn\'t complete</string>
     <string name="scan_failed_detail">Nothing was recorded. Scan the ticket again.</string>
@@ -89,9 +104,18 @@
     <string name="event_code_placeholder">EVENT CODE</string>
     <string name="event_code_open">Open event</string>
     <string name="event_code_use_demo">Use the demo event code</string>
-    <string name="event_code_hint_length">%1$d characters</string>
-    <string name="event_code_hint_remaining">%1$d more to go</string>
-    <string name="event_code_hint_too_long">%1$d too many</string>
+    <plurals name="event_code_hint_length">
+        <item quantity="one">%1$d character</item>
+        <item quantity="other">%1$d characters</item>
+    </plurals>
+    <plurals name="event_code_hint_remaining">
+        <item quantity="one">%1$d more to go</item>
+        <item quantity="other">%1$d more to go</item>
+    </plurals>
+    <plurals name="event_code_hint_too_long">
+        <item quantity="one">%1$d too many</item>
+        <item quantity="other">%1$d too many</item>
+    </plurals>
     <string name="event_code_hint_bad_chars">Not part of a code: %1$s</string>
     <string name="event_code_error_not_found">No event for that code, or you don\'t have access to it.</string>
     <string name="event_code_error_unauthorized">Your session expired. Sign in again.</string>
@@ -104,12 +128,23 @@
     <string name="gate_setup_tiers">Ticket types</string>
     <string name="gate_setup_in">Already in</string>
     <string name="gate_setup_offline_title">Ready for offline</string>
-    <string name="gate_setup_offline_body">%1$s tickets downloaded. Scanning keeps working if the connection drops.</string>
+    <!-- %1$s is the count, already formatted with the locale's digit grouping. -->
+    <plurals name="gate_setup_offline_body">
+        <item quantity="one">%1$s ticket downloaded. Scanning keeps working if the connection drops.</item>
+        <item quantity="other">%1$s tickets downloaded. Scanning keeps working if the connection drops.</item>
+    </plurals>
     <string name="gate_setup_label">Which door?</string>
     <string name="gate_setup_label_why">Recorded with every scan, so you can tell later where someone came in.</string>
     <string name="gate_setup_placeholder">Or type a door name</string>
     <string name="gate_setup_start">Start scanning</string>
     <string name="gate_setup_wrong_event">Wrong event? Go back</string>
+    <!-- Suggested door names when the event has no registered gates. -->
+    <string-array name="gate_setup_default_gates">
+        <item>Main</item>
+        <item>North</item>
+        <item>South</item>
+        <item>VIP</item>
+    </string-array>
 
     <!-- Roster -->
     <string name="roster_title">Attendees</string>
@@ -119,13 +154,19 @@
     <string name="roster_filter_in">In</string>
     <string name="roster_filter_not_in">Not in</string>
     <string name="roster_checked_in">checked in</string>
-    <string name="roster_not_arrived_count">%1$s not arrived yet</string>
+    <plurals name="roster_not_arrived_count">
+        <item quantity="one">%1$s not arrived yet</item>
+        <item quantity="other">%1$s not arrived yet</item>
+    </plurals>
     <string name="roster_all_tiers">All tiers</string>
     <string name="roster_not_arrived">Not arrived</string>
     <string name="roster_no_name">No name on ticket</string>
     <string name="roster_empty">No tickets downloaded for this event yet.</string>
     <string name="roster_empty_filtered">Nobody matches that.</string>
-    <string name="roster_showing">%1$s people</string>
+    <plurals name="roster_showing">
+        <item quantity="one">%1$s person</item>
+        <item quantity="other">%1$s people</item>
+    </plurals>
     <string name="roster_private">On this phone only · deleted when the event closes</string>
 
     <!-- Activity: scans + sync -->
@@ -142,10 +183,16 @@
     <string name="activity_synced">Synced</string>
     <string name="activity_conflict">Conflict</string>
     <string name="activity_cant_verify_detail">Offline, and not in the ticket list</string>
+    <string name="activity_already_used_at">%1$s · first %2$s at %3$s</string>
+    <string name="activity_already_used_no_gate">%1$s · first %2$s</string>
 
     <string name="sync_online_title">Connected</string>
     <string name="sync_offline_title">No connection</string>
-    <string name="sync_pending">%1$d scans waiting to sync</string>
+    <!-- Shown next to the count in large digits, so the number itself is not repeated. -->
+    <plurals name="sync_pending_label" tools:ignore="ImpliedQuantity">
+        <item quantity="one">scan waiting to sync</item>
+        <item quantity="other">scans waiting to sync</item>
+    </plurals>
     <string name="sync_none_pending">Everything is synced</string>
     <string name="sync_last">Last synced %1$s</string>
     <string name="sync_now">Sync now</string>
@@ -153,8 +200,10 @@
     <string name="sync_offline_hint">Scans keep working offline. They\'ll upload by themselves when the connection is back.</string>
     <string name="sync_queue_title">Queue</string>
     <string name="sync_conflicts_title">Conflicts</string>
-    <string name="sync_conflicts_summary">%1$d tickets were admitted twice while offline.</string>
-    <string name="sync_conflicts_summary_one">1 ticket was admitted twice while offline.</string>
+    <plurals name="sync_conflicts_summary">
+        <item quantity="one">%1$d ticket was admitted twice while offline.</item>
+        <item quantity="other">%1$d tickets were admitted twice while offline.</item>
+    </plurals>
     <string name="sync_conflicts_body">Two doors couldn\'t see each other. The first scan counts; the later one is recorded as already used. The organizer sees these too.</string>
     <string name="sync_conflict_this_phone">This phone</string>
     <string name="sync_conflict_first">First scan · counts</string>
@@ -165,11 +214,35 @@
     <string name="close_event_body">The attendee list and ticket data for this event will be deleted from this phone. You stay signed in.</string>
     <string name="close_event_confirm">Close and delete</string>
     <string name="close_event_cancel">Keep scanning</string>
-    <string name="close_event_blocked">%1$d scans haven\'t synced</string>
+    <plurals name="close_event_blocked">
+        <item quantity="one">%1$d scan hasn\'t synced.</item>
+        <item quantity="other">%1$d scans haven\'t synced.</item>
+    </plurals>
     <string name="close_event_blocked_body">They are the only record that these people got in. Sync them before closing.</string>
     <string name="close_event_sync">Sync now</string>
     <string name="close_event_go_online">Reconnect to sync</string>
-    <string name="close_event_discard">Discard %1$d scans and close…</string>
+    <plurals name="close_event_discard">
+        <item quantity="one">Discard %1$d scan and close…</item>
+        <item quantity="other">Discard %1$d scans and close…</item>
+    </plurals>
     <string name="close_event_discard_confirm">Discard and delete</string>
-    <string name="close_event_discard_body">%1$d admissions will be lost for good. Only do this if this phone will never get a connection again.</string>
+    <plurals name="close_event_discard_body">
+        <item quantity="one">%1$d admission will be lost for good. Only do this if this phone will never get a connection again.</item>
+        <item quantity="other">%1$d admissions will be lost for good. Only do this if this phone will never get a connection again.</item>
+    </plurals>
+
+    <!-- Relative time ("23 min ago"). -->
+    <string name="time_just_now">just now</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%1$d min ago</item>
+        <item quantity="other">%1$d min ago</item>
+    </plurals>
+    <plurals name="time_hour_minutes_ago">
+        <item quantity="one">1 h %1$d min ago</item>
+        <item quantity="other">1 h %1$d min ago</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="one">%1$d h ago</item>
+        <item quantity="other">%1$d h ago</item>
+    </plurals>
 </resources>

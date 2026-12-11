@@ -11,7 +11,14 @@ Part of [Passlify](../passlify-spec/README.md); one of five side-by-side repos u
 > demo night (`demo/`). Built ≠ verified against `passlify-core-service`: nothing here has talked
 > to a real server.
 >
-> `./gradlew lint test assembleDebug` is green: **118 unit tests** (112 domain/api, 6 demo-data).
+> `./gradlew lint test assembleDebug` is green: **119 unit tests** (112 domain/api, 6 demo-data,
+> 1 translation check).
+>
+> **Languages:** English and Serbian (Latin script), with Serbian the default on Serbian devices. On
+> Android 13+ the language can be set per app (Settings → Apps → Passlify Gate → Language), or
+> `adb shell cmd locale set-app-locales com.passlify.gate.debug --locales sr`. The translation
+> lives in both `values-sr/` and `values-b+sr+Latn/` (Android reads bare `sr` as Cyrillic), and
+> `SerbianResourcesTest` keeps the two identical.
 
 ## What it does
 

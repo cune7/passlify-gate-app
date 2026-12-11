@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -185,9 +186,9 @@ private fun HelperText(state: EventCodeUiState) {
     val (text, color) = when {
         state.error != null -> errorText(state.error) to PasslifyColors.Danger
         else -> when (val v = state.validation) {
-            is CodeValidation.Empty -> stringResource(R.string.event_code_hint_length, EventCode.LENGTH) to PasslifyColors.Text4
-            is CodeValidation.TooShort -> stringResource(R.string.event_code_hint_remaining, v.missing) to PasslifyColors.Text3
-            is CodeValidation.TooLong -> stringResource(R.string.event_code_hint_too_long, v.extra) to PasslifyColors.Warning
+            is CodeValidation.Empty -> pluralStringResource(R.plurals.event_code_hint_length, EventCode.LENGTH, EventCode.LENGTH) to PasslifyColors.Text4
+            is CodeValidation.TooShort -> pluralStringResource(R.plurals.event_code_hint_remaining, v.missing, v.missing) to PasslifyColors.Text3
+            is CodeValidation.TooLong -> pluralStringResource(R.plurals.event_code_hint_too_long, v.extra, v.extra) to PasslifyColors.Warning
             is CodeValidation.BadCharacters ->
                 stringResource(R.string.event_code_hint_bad_chars, v.characters.joinToString(" ")) to PasslifyColors.Warning
             is CodeValidation.Valid -> v.code.formatted() to PasslifyColors.Success

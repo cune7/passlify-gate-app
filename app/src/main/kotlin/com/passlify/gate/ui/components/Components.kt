@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.passlify.gate.ui.theme.PasslifyColors
+import com.passlify.gate.ui.formatLocale
 import java.text.NumberFormat
 
 /** A navy card with the 1px border the admin and storefront use. */
@@ -179,6 +180,7 @@ fun LabeledRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -
     Row(modifier, verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
-private val numberFormat: NumberFormat get() = NumberFormat.getIntegerInstance()
+/** "1,284" in English, "1.284" in Serbian. */
+private val numberFormat: NumberFormat get() = NumberFormat.getIntegerInstance(formatLocale())
 
 fun Int.grouped(): String = numberFormat.format(this)

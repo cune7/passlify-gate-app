@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -154,9 +155,14 @@ fun VerdictOverlay(
                 text = style.word.uppercase(),
                 color = PasslifyColors.OnVerdict,
                 style = MaterialTheme.typography.displayLarge,
-                fontSize = if (style.word.length <= 8) 64.sp else 46.sp,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
+                // One line, as big as fits: short words get 64sp, longer ones (PROVISIONAL,
+                // PRIVREMENO) or narrow phones shrink instead of being clipped.
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 32.sp,
+                    maxFontSize = if (style.word.length <= 8) 64.sp else 46.sp,
+                ),
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -240,7 +246,7 @@ private fun DetailCard(style: VerdictStyle) {
                 Spacer(Modifier.height(14.dp))
             }
         } else if (t?.serialSuffix != null) {
-            Text("Ticket …${t.serialSuffix}", color = PasslifyColors.Text3, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.verdict_ticket_serial, t.serialSuffix.orEmpty()), color = PasslifyColors.Text3, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
         }
         style.detail?.let { detail ->

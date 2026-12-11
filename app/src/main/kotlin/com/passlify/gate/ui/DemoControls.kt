@@ -1,5 +1,6 @@
 package com.passlify.gate.ui
 
+import androidx.annotation.StringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -44,7 +45,7 @@ interface DemoControls {
 }
 
 data class DemoScanOption(
-    val label: String,
+    @StringRes val label: Int,
     val tone: Tone,
     /** Produces a fresh QR string each tap — a "valid" ticket is a new person every time. */
     val produce: () -> String,

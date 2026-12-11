@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -151,7 +152,7 @@ private fun Summary(v: RosterView) {
         Spacer(Modifier.height(14.dp))
         Meter(if (v.total > 0) v.totalAdmitted.toFloat() / v.total else 0f, PasslifyColors.Primary, height = 8.dp)
         Spacer(Modifier.height(10.dp))
-        Text(stringResource(R.string.roster_not_arrived_count, (v.total - v.totalAdmitted).grouped()),
+        Text((v.total - v.totalAdmitted).let { pluralStringResource(R.plurals.roster_not_arrived_count, it, it.grouped()) },
             style = MaterialTheme.typography.bodySmall, color = PasslifyColors.Text2)
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -265,7 +266,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
 @Composable
 private fun ListCaption(v: RosterView, query: RosterQuery) {
     Text(
-        stringResource(R.string.roster_showing, v.rows.size.grouped()).uppercase(),
+        pluralStringResource(R.plurals.roster_showing, v.rows.size, v.rows.size.grouped()).uppercase(),
         style = MaterialTheme.typography.labelSmall, color = PasslifyColors.Text4,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
     )

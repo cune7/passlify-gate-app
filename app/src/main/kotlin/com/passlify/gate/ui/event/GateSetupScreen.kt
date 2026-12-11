@@ -45,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -103,7 +105,7 @@ fun GateSetupScreen(
             Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.gate_setup_label_why), style = MaterialTheme.typography.bodyMedium, color = PasslifyColors.Text3)
             Spacer(Modifier.height(14.dp))
-            GateChoices(event.gates.ifEmpty { listOf("Main", "North", "South", "VIP") }, gate) { gate = it }
+            GateChoices(event.gates.ifEmpty { stringArrayResource(R.array.gate_setup_default_gates).toList() }, gate) { gate = it }
             Spacer(Modifier.height(12.dp))
             GateField(gate, { gate = it.take(MAX_GATE_LENGTH) }) { onStart(gate) }
             Spacer(Modifier.height(16.dp))
@@ -173,7 +175,7 @@ private fun OfflineReady(tickets: Int) {
         Spacer(Modifier.width(12.dp))
         Column {
             Text(stringResource(R.string.gate_setup_offline_title), style = MaterialTheme.typography.titleSmall, color = PasslifyColors.Text)
-            Text(stringResource(R.string.gate_setup_offline_body, tickets.grouped()), style = MaterialTheme.typography.bodySmall,
+            Text(pluralStringResource(R.plurals.gate_setup_offline_body, tickets, tickets.grouped()), style = MaterialTheme.typography.bodySmall,
                 color = PasslifyColors.Text2)
         }
     }

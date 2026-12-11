@@ -1,6 +1,7 @@
 package com.passlify.gate.demo
 
 import android.content.Intent
+import com.passlify.gate.R
 import com.passlify.gate.domain.RosterQuery
 import com.passlify.gate.session.SessionStore
 import com.passlify.gate.ui.ActivityTab
@@ -51,19 +52,19 @@ class DemoDirector @Inject constructor(
     override val demoOperator: String = DemoAuthenticator.OPERATOR.name
 
     override val scanOptions: List<DemoScanOption> = listOf(
-        DemoScanOption("Valid ticket", Tone.ADMIT) { token(pick { notArrived }) },
-        DemoScanOption("VIP", Tone.ADMIT) { token(pick { notArrivedVip }) },
-        DemoScanOption("Already used", Tone.REFUSE) { token(usedElsewhere()) },
-        DemoScanOption("Refunded", Tone.REFUSE) { token(world.data.voided.random()) },
-        DemoScanOption("Wrong event", Tone.REFUSE) {
+        DemoScanOption(R.string.demo_scan_valid, Tone.ADMIT) { token(pick { notArrived }) },
+        DemoScanOption(R.string.demo_scan_vip, Tone.ADMIT) { token(pick { notArrivedVip }) },
+        DemoScanOption(R.string.demo_scan_used, Tone.REFUSE) { token(usedElsewhere()) },
+        DemoScanOption(R.string.demo_scan_refunded, Tone.REFUSE) { token(world.data.voided.random()) },
+        DemoScanOption(R.string.demo_scan_wrong_event, Tone.REFUSE) {
             world.data.token(world.data.notArrived.random(), eventId = DemoDataset.OTHER_EVENT_ID)
         },
-        DemoScanOption("Not valid yet", Tone.REFUSE) { token(world.data.afterparty.random()) },
-        DemoScanOption("Unknown", Tone.PROBLEM) { world.data.token("neon-unknown-${(1000..9999).random()}") },
-        DemoScanOption("Forged", Tone.PROBLEM) {
+        DemoScanOption(R.string.demo_scan_not_yet, Tone.REFUSE) { token(world.data.afterparty.random()) },
+        DemoScanOption(R.string.demo_scan_unknown, Tone.PROBLEM) { world.data.token("neon-unknown-${(1000..9999).random()}") },
+        DemoScanOption(R.string.demo_scan_forged, Tone.PROBLEM) {
             world.data.token("neon-forged-${(1000..9999).random()}", signature = "tampered")
         },
-        DemoScanOption("Not a ticket", Tone.PROBLEM) { "WIFI:S:HalaCiklon-Crew;T:WPA;P:neon2026;;" },
+        DemoScanOption(R.string.demo_scan_not_a_ticket, Tone.PROBLEM) { "WIFI:S:HalaCiklon-Crew;T:WPA;P:neon2026;;" },
     )
 
     private fun token(id: String) = world.data.token(id)
@@ -139,18 +140,18 @@ class DemoDirector @Inject constructor(
     private fun injectVerdict(name: String) {
         val byLabel = scanOptions.associateBy { it.label }
         val raw = when (name) {
-            "allowed", "provisional" -> byLabel.getValue("Valid ticket").produce()
-            "vip" -> byLabel.getValue("VIP").produce()
-            "used" -> byLabel.getValue("Already used").produce()
-            "void" -> byLabel.getValue("Refunded").produce()
-            "wrong_event" -> byLabel.getValue("Wrong event").produce()
-            "not_yet" -> byLabel.getValue("Not valid yet").produce()
-            "unknown", "cant_verify" -> byLabel.getValue("Unknown").produce()
-            "forged" -> byLabel.getValue("Forged").produce()
-            "not_a_ticket" -> byLabel.getValue("Not a ticket").produce()
+            "allowed", "provisional" -> byLabel.getValue(R.string.demo_scan_valid).produce()
+            "vip" -> byLabel.getValue(R.string.demo_scan_vip).produce()
+            "used" -> byLabel.getValue(R.string.demo_scan_used).produce()
+            "void" -> byLabel.getValue(R.string.demo_scan_refunded).produce()
+            "wrong_event" -> byLabel.getValue(R.string.demo_scan_wrong_event).produce()
+            "not_yet" -> byLabel.getValue(R.string.demo_scan_not_yet).produce()
+            "unknown", "cant_verify" -> byLabel.getValue(R.string.demo_scan_unknown).produce()
+            "forged" -> byLabel.getValue(R.string.demo_scan_forged).produce()
+            "not_a_ticket" -> byLabel.getValue(R.string.demo_scan_not_a_ticket).produce()
             "failed" -> {
                 manifest.failNextRecord = true
-                byLabel.getValue("Valid ticket").produce()
+                byLabel.getValue(R.string.demo_scan_valid).produce()
             }
             else -> return
         }

@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Serbian, Latin script. KEEP values-sr/ AND values-b+sr+Latn/ IDENTICAL — SerbianResourcesTest fails
+  the build otherwise. Both exist because Android treats bare `sr` as Cyrillic: an `sr-Latn` locale
+  does not fall back to values-sr/, and an `sr` (Cyrillic) device should still get this Latin copy.
+
+  Door copy is informal (ti) and short. Verdict words are one short, unmistakable word.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Sign in -->
+    <string name="signin_eyebrow">Kontrola ulaza</string>
+    <string name="signin_title">Svaka karta, proverena za sekund.</string>
+    <string name="signin_body">Sa internetom ili bez. Prijavi se jednom po smeni — promena događaja te ne odjavljuje.</string>
+    <string name="signin_button">Prijavi se Passlify nalogom</string>
+    <string name="signin_demo_note">Demo verzija · prijava kao %1$s</string>
+    <string name="signin_showcase_valid">Važeća karta</string>
+    <string name="signin_showcase_scan">Marko Petrović · VIP · Glavni ulaz A</string>
+    <string name="signin_showcase_checked_in">Unutra</string>
+    <string name="signin_showcase_ticket_kind">Koncert · Parter</string>
+    <string name="signin_showcase_meta">Večeras · Hala Ciklon, Beograd</string>
+    <string name="signin_showcase_ticket_tier">VIP · Parter</string>
+
+    <!-- Scanner -->
+    <string name="scanner_hint">Usmeri kameru na QR kod karte</string>
+    <string name="scanner_checking">Proveravam…</string>
+    <string name="scanner_torch_on">Uključi lampu</string>
+    <string name="scanner_torch_off">Isključi lampu</string>
+    <string name="scanner_flip_camera">Promeni kameru</string>
+    <string name="scanner_last_scan">Poslednje skeniranje</string>
+    <string name="scanner_demo">Demo</string>
+    <string name="scanner_demo_title">Simuliraj skeniranje</string>
+    <string name="demo_scan_valid">Važeća karta</string>
+    <string name="demo_scan_vip">VIP</string>
+    <string name="demo_scan_used">Već iskorišćena</string>
+    <string name="demo_scan_refunded">Refundirana</string>
+    <string name="demo_scan_wrong_event">Drugi događaj</string>
+    <string name="demo_scan_not_yet">Još ne važi</string>
+    <string name="demo_scan_unknown">Nepoznata</string>
+    <string name="demo_scan_forged">Falsifikat</string>
+    <string name="demo_scan_not_a_ticket">Nije karta</string>
+
+    <!-- Camera permission -->
+    <string name="camera_permission_title">Potreban je pristup kameri</string>
+    <string name="camera_permission_body">Passlify Gate čita QR kodove karata kamerom. Ništa se ne snima — slike se obrađuju u memoriji i nikad se ne čuvaju.</string>
+    <string name="camera_permission_grant">Dozvoli kameru</string>
+    <string name="camera_permission_denied">Pristup kameri je odbijen. Uključi ga u Podešavanjima da bi se karte mogle skenirati.</string>
+
+    <!-- Status bar -->
+    <string name="status_online">Na mreži</string>
+    <string name="status_offline">Van mreže</string>
+    <string name="status_degraded">Nema spiska karata</string>
+    <plurals name="status_queued">
+        <item quantity="one">%1$d na čekanju</item>
+        <item quantity="few">%1$d na čekanju</item>
+        <item quantity="other">%1$d na čekanju</item>
+    </plurals>
+    <string name="status_syncing">Šaljem…</string>
+    <string name="status_in">unutra</string>
+    <string name="status_open_roster">Spisak posetilaca</string>
+    <string name="status_open_activity">Skeniranja i sinhronizacija</string>
+    <string name="status_close_event">Zatvori događaj</string>
+
+    <!-- Verdict copy: one big word, then what to do. -->
+    <string name="verdict_word_allowed">Pusti</string>
+    <string name="verdict_word_provisional">Privremeno</string>
+    <string name="verdict_word_denied">Odbijeno</string>
+    <string name="verdict_word_check">Proveri</string>
+    <string name="verdict_word_retry">Ponovi</string>
+
+    <string name="verdict_allowed">Pusti unutra</string>
+    <string name="verdict_allowed_note">Potvrđeno na serveru</string>
+    <string name="verdict_provisional">Pusti unutra</string>
+    <string name="verdict_provisional_note">Van mreže · pušteno po spisku karata, biće sinhronizovano</string>
+
+    <string name="deny_already_used">Već skenirana</string>
+    <string name="deny_already_used_detail">Prvi put: %1$s, %2$s · %3$s</string>
+    <string name="deny_already_used_detail_no_gate">Prvi put: %1$s · %2$s</string>
+    <string name="deny_already_used_detail_unknown">Ova karta je već iskorišćena</string>
+    <string name="deny_void">Karta poništena</string>
+    <string name="deny_void_detail">Refundirana ili poništena. Uputi ih na blagajnu.</string>
+    <string name="deny_wrong_event">Drugi događaj</string>
+    <string name="deny_wrong_event_detail">Ova karta je za drugi događaj.</string>
+    <string name="deny_bad_signature">Nije Passlify karta</string>
+    <string name="deny_bad_signature_detail">Lažan ili oštećen kod.</string>
+    <string name="deny_not_found">Nepoznata karta</string>
+    <string name="deny_not_found_detail">Nije izdata za ovaj događaj.</string>
+    <string name="deny_outside_validity">Sada ne važi</string>
+    <string name="deny_outside_validity_detail">Van termina ulaska za ovu kartu.</string>
+    <string name="deny_not_a_ticket">Nije karta</string>
+    <string name="deny_not_a_ticket_detail">Taj QR kod nije Passlify karta.</string>
+
+    <string name="verdict_tap_to_hold">Dodirni da zadržiš</string>
+    <string name="verdict_held">Zadržano · dodirni da zatvoriš</string>
+    <string name="verdict_mode_online">Na mreži</string>
+    <string name="verdict_mode_offline">Van mreže</string>
+    <string name="verdict_ticket_serial">Karta …%1$s</string>
+
+    <string name="scan_failed_title">Skeniranje nije uspelo</string>
+    <string name="scan_failed_detail">Ništa nije zabeleženo. Skeniraj kartu ponovo.</string>
+    <string name="needs_server_title">Ne može da se proveri</string>
+    <string name="needs_server_detail">Nije na spisku karata, a nema veze — ništa ne može da potvrdi ovu kartu. Zamoli ih da sačekaju ili pozovi nadzornika.</string>
+
+    <!-- Event code entry -->
+    <string name="event_code_title">Otvori događaj</string>
+    <string name="event_code_body">Unesi kod događaja koji ti je dat.</string>
+    <string name="event_code_placeholder">KOD DOGAĐAJA</string>
+    <string name="event_code_open">Otvori događaj</string>
+    <string name="event_code_use_demo">Koristi demo kod događaja</string>
+    <plurals name="event_code_hint_length">
+        <item quantity="one">%1$d znak</item>
+        <item quantity="few">%1$d znaka</item>
+        <item quantity="other">%1$d znakova</item>
+    </plurals>
+    <plurals name="event_code_hint_remaining">
+        <item quantity="one">Još %1$d znak</item>
+        <item quantity="few">Još %1$d znaka</item>
+        <item quantity="other">Još %1$d znakova</item>
+    </plurals>
+    <plurals name="event_code_hint_too_long">
+        <item quantity="one">%1$d znak viška</item>
+        <item quantity="few">%1$d znaka viška</item>
+        <item quantity="other">%1$d znakova viška</item>
+    </plurals>
+    <string name="event_code_hint_bad_chars">Ne pripada kodu: %1$s</string>
+    <string name="event_code_error_not_found">Nema događaja s tim kodom ili nemaš pristup.</string>
+    <string name="event_code_error_unauthorized">Sesija je istekla. Prijavi se ponovo.</string>
+    <string name="event_code_error_offline">Nema veze. Za otvaranje događaja potreban je internet.</string>
+    <string name="event_code_error_unexpected">Nešto nije u redu. Pokušaj ponovo.</string>
+    <string name="event_code_where">Nalazi se u uputstvu za ulaz od organizatora, ili u administraciji događaja pod Check-in.</string>
+
+    <!-- Gate setup -->
+    <string name="gate_setup_tickets">Karte</string>
+    <string name="gate_setup_tiers">Vrste karata</string>
+    <string name="gate_setup_in">Već unutra</string>
+    <string name="gate_setup_offline_title">Spremno za rad van mreže</string>
+    <plurals name="gate_setup_offline_body">
+        <item quantity="one">Preuzeta je %1$s karta. Skeniranje radi i ako veza padne.</item>
+        <item quantity="few">Preuzete su %1$s karte. Skeniranje radi i ako veza padne.</item>
+        <item quantity="other">Preuzeto je %1$s karata. Skeniranje radi i ako veza padne.</item>
+    </plurals>
+    <string name="gate_setup_label">Koji ulaz?</string>
+    <string name="gate_setup_label_why">Beleži se uz svako skeniranje, da se kasnije zna ko je gde ušao.</string>
+    <string name="gate_setup_placeholder">Ili upiši naziv ulaza</string>
+    <string name="gate_setup_start">Počni skeniranje</string>
+    <string name="gate_setup_wrong_event">Pogrešan događaj? Nazad</string>
+    <string-array name="gate_setup_default_gates">
+        <item>Glavni</item>
+        <item>Sever</item>
+        <item>Jug</item>
+        <item>VIP</item>
+    </string-array>
+
+    <!-- Roster -->
+    <string name="roster_title">Posetioci</string>
+    <string name="roster_back">Nazad na skeniranje</string>
+    <string name="roster_search_placeholder">Traži ime ili broj karte</string>
+    <string name="roster_filter_all">Svi</string>
+    <string name="roster_filter_in">Unutra</string>
+    <string name="roster_filter_not_in">Nisu ušli</string>
+    <string name="roster_checked_in">ušlo</string>
+    <plurals name="roster_not_arrived_count">
+        <item quantity="one">Još nije stiglo: %1$s</item>
+        <item quantity="few">Još nije stiglo: %1$s</item>
+        <item quantity="other">Još nije stiglo: %1$s</item>
+    </plurals>
+    <string name="roster_all_tiers">Sve vrste</string>
+    <string name="roster_not_arrived">Još nije tu</string>
+    <string name="roster_no_name">Bez imena na karti</string>
+    <string name="roster_empty">Za ovaj događaj još nema preuzetih karata.</string>
+    <string name="roster_empty_filtered">Niko ne odgovara pretrazi.</string>
+    <plurals name="roster_showing">
+        <item quantity="one">%1$s osoba</item>
+        <item quantity="few">%1$s osobe</item>
+        <item quantity="other">%1$s osoba</item>
+    </plurals>
+    <string name="roster_private">Samo na ovom telefonu · briše se kad se događaj zatvori</string>
+
+    <!-- Activity: scans + sync -->
+    <string name="activity_title">Aktivnost</string>
+    <string name="activity_tab_scans">Skeniranja</string>
+    <string name="activity_tab_sync">Sinhronizacija</string>
+    <string name="activity_filter_all">Sve</string>
+    <string name="activity_filter_admitted">Ušli</string>
+    <string name="activity_filter_refused">Odbijeni</string>
+    <string name="activity_filter_problems">Problemi</string>
+    <string name="activity_this_device">Ovaj telefon · %1$s</string>
+    <string name="activity_empty">Još nema skeniranja.</string>
+    <string name="activity_pending">Čeka slanje</string>
+    <string name="activity_synced">Poslato</string>
+    <string name="activity_conflict">Konflikt</string>
+    <string name="activity_cant_verify_detail">Van mreže, a nije na spisku karata</string>
+    <string name="activity_already_used_at">%1$s · prvi put %2$s, %3$s</string>
+    <string name="activity_already_used_no_gate">%1$s · prvi put %2$s</string>
+
+    <string name="sync_online_title">Povezano</string>
+    <string name="sync_offline_title">Nema veze</string>
+    <plurals name="sync_pending_label" tools:ignore="ImpliedQuantity">
+        <item quantity="one">skeniranje čeka slanje</item>
+        <item quantity="few">skeniranja čekaju slanje</item>
+        <item quantity="other">skeniranja čeka slanje</item>
+    </plurals>
+    <string name="sync_none_pending">Sve je poslato</string>
+    <string name="sync_last">Poslednje slanje %1$s</string>
+    <string name="sync_now">Pošalji sada</string>
+    <string name="sync_syncing">Šaljem…</string>
+    <string name="sync_offline_hint">Skeniranje radi i van mreže. Skeniranja se šalju sama kad se veza vrati.</string>
+    <string name="sync_queue_title">Red za slanje</string>
+    <string name="sync_conflicts_title">Konflikti</string>
+    <plurals name="sync_conflicts_summary">
+        <item quantity="one">%1$d karta je puštena dvaput dok nije bilo veze.</item>
+        <item quantity="few">%1$d karte su puštene dvaput dok nije bilo veze.</item>
+        <item quantity="other">%1$d karata je pušteno dvaput dok nije bilo veze.</item>
+    </plurals>
+    <string name="sync_conflicts_body">Dva ulaza nisu videla jedan drugog. Važi prvo skeniranje; kasnije se beleži kao već iskorišćeno. Organizator ovo takođe vidi.</string>
+    <string name="sync_conflict_this_phone">Ovaj telefon</string>
+    <string name="sync_conflict_first">Prvo skeniranje · važi</string>
+    <string name="sync_conflict_none">Nema konflikata.</string>
+
+    <!-- Close event -->
+    <string name="close_event_title">Zatvoriti događaj?</string>
+    <string name="close_event_body">Spisak posetilaca i podaci o kartama za ovaj događaj biće obrisani sa telefona. Prijava ostaje aktivna.</string>
+    <string name="close_event_confirm">Zatvori i obriši</string>
+    <string name="close_event_cancel">Nastavi skeniranje</string>
+    <plurals name="close_event_blocked">
+        <item quantity="one">%1$d skeniranje nije poslato.</item>
+        <item quantity="few">%1$d skeniranja nisu poslata.</item>
+        <item quantity="other">%1$d skeniranja nije poslato.</item>
+    </plurals>
+    <string name="close_event_blocked_body">To je jedini zapis da su ti ljudi ušli. Pošalji ih pre zatvaranja.</string>
+    <string name="close_event_sync">Pošalji sada</string>
+    <string name="close_event_go_online">Poveži se za slanje</string>
+    <plurals name="close_event_discard">
+        <item quantity="one">Odbaci %1$d skeniranje i zatvori…</item>
+        <item quantity="few">Odbaci %1$d skeniranja i zatvori…</item>
+        <item quantity="other">Odbaci %1$d skeniranja i zatvori…</item>
+    </plurals>
+    <string name="close_event_discard_confirm">Odbaci i obriši</string>
+    <plurals name="close_event_discard_body">
+        <item quantity="one">%1$d ulazak biće trajno izgubljen. Uradi ovo samo ako ovaj telefon više nikad neće imati vezu.</item>
+        <item quantity="few">%1$d ulaska biće trajno izgubljena. Uradi ovo samo ako ovaj telefon više nikad neće imati vezu.</item>
+        <item quantity="other">%1$d ulazaka biće trajno izgubljeno. Uradi ovo samo ako ovaj telefon više nikad neće imati vezu.</item>
+    </plurals>
+
+    <!-- Relative time -->
+    <string name="time_just_now">upravo</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="one">pre\u00A0%1$d\u00A0minut</item>
+        <item quantity="few">pre\u00A0%1$d\u00A0minuta</item>
+        <item quantity="other">pre\u00A0%1$d\u00A0minuta</item>
+    </plurals>
+    <plurals name="time_hour_minutes_ago">
+        <item quantity="one">pre 1 h i %1$d min</item>
+        <item quantity="few">pre 1 h i %1$d min</item>
+        <item quantity="other">pre 1 h i %1$d min</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="one">pre\u00A0%1$d\u00A0sat</item>
+        <item quantity="few">pre\u00A0%1$d\u00A0sata</item>
+        <item quantity="other">pre\u00A0%1$d\u00A0sati</item>
+    </plurals>
+</resources>

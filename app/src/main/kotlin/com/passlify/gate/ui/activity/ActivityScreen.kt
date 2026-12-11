@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -178,7 +179,8 @@ private fun LogRow(r: ScanRecord) {
         ?: stringResource(if (r.kind == ScanRecord.Kind.FAILED) R.string.scan_failed_title else R.string.needs_server_title)
     val subtitle = when {
         r.reason == com.passlify.gate.domain.DenyReason.ALREADY_USED && r.firstUsedAt != null ->
-            "${stringResource(reason!!.headline)} · first ${r.firstUsedAt.clock()}${r.firstGate?.let { " at $it" } ?: ""}"
+            r.firstGate?.let { stringResource(R.string.activity_already_used_at, stringResource(reason!!.headline), r.firstUsedAt.clock(), it) }
+                ?: stringResource(R.string.activity_already_used_no_gate, stringResource(reason!!.headline), r.firstUsedAt.clock())
         r.attendeeName != null && reason != null -> stringResource(reason.headline)
         reason != null -> stringResource(reason.detail)
         r.kind == ScanRecord.Kind.FAILED -> stringResource(R.string.scan_failed_detail)
@@ -229,8 +231,7 @@ private fun SyncTab(records: List<ScanRecord>, sync: SyncState, online: Boolean,
                     Text(stringResource(R.string.sync_conflict_none), style = MaterialTheme.typography.bodyMedium, color = PasslifyColors.Text3)
                 } else {
                     Text(
-                        if (conflicts.size == 1) stringResource(R.string.sync_conflicts_summary_one)
-                        else stringResource(R.string.sync_conflicts_summary, conflicts.size),
+                        pluralStringResource(R.plurals.sync_conflicts_summary, conflicts.size, conflicts.size),
                         style = MaterialTheme.typography.titleMedium, color = PasslifyColors.Text,
                     )
                     Spacer(Modifier.height(4.dp))
@@ -286,7 +287,7 @@ private fun SyncStatusCard(sync: SyncState, online: Boolean, onSyncNow: () -> Un
                 color = if (sync.pending > 0) PasslifyColors.Warning else PasslifyColors.Text)
             Spacer(Modifier.width(10.dp))
             Text(
-                if (sync.pending > 0) stringResource(R.string.sync_pending, sync.pending).substringAfter(' ')
+                if (sync.pending > 0) pluralStringResource(R.plurals.sync_pending_label, sync.pending)
                 else stringResource(R.string.sync_none_pending),
                 style = MaterialTheme.typography.bodyMedium, color = PasslifyColors.Text2, modifier = Modifier.padding(bottom = 6.dp),
             )

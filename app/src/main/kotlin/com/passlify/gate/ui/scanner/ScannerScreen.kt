@@ -368,7 +368,7 @@ private fun DemoPanel(demo: DemoControls, online: Boolean, onScan: (String) -> U
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
-                    Text(option.label, style = MaterialTheme.typography.labelMedium, color = PasslifyColors.Text2)
+                    Text(stringResource(option.label), style = MaterialTheme.typography.labelMedium, color = PasslifyColors.Text2)
                 }
             }
         }
