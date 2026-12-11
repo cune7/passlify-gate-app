@@ -112,4 +112,47 @@ class GateStorageTest {
         assertNull(storage.existing())
         assertFalse(legacy.hasAny())
     }
+
+    // --- TST-35: a key that no longer opens the database is a clean reset, never a crash -------------
+
+    private fun writeThenDie() {
+        storage.db().scans().put(queued("s-1"))
+        storage.db().session().put(SessionRow(eventId = "ev-1", name = "Koncert", credentialType = "device", token = "pgd_x"))
+        storage.closeConnection()
+    }
+
+    private fun assertCleanReset() {
+        val reopened = GateStorage(context, key, legacy)
+        val db = reopened.existing()
+        assertNotNull("a database file exists, so a (fresh) database is returned", db)
+        assertNull("nothing of the unreadable event survives", db!!.session().get())
+        assertTrue(db.scans().all().isEmpty())
+        // And the fresh one works, with a fresh key.
+        db.scans().put(queued("s-2"))
+        assertEquals("QR-s-2", db.scans().get("s-2")?.qrToken)
+        assertTrue(keyFile.exists())
+        reopened.closeConnection()
+    }
+
+    @Test
+    fun aKeystoreThatLostTheWrappingKeyStartsClean() {
+        writeThenDie()
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(DatabaseKey.ALIAS)
+        assertCleanReset()
+    }
+
+    @Test
+    fun aCorruptedWrappedKeyStartsClean() {
+        writeThenDie()
+        keyFile.writeBytes(ByteArray(60) { 7 })
+        assertCleanReset()
+    }
+
+    @Test
+    fun aDatabaseFromAnotherKeyStartsClean() {
+        writeThenDie()
+        // The key is gone but the file stayed (a crash between the two deletes): a new key can't open it.
+        key.destroy()
+        assertCleanReset()
+    }
 }
