@@ -59,7 +59,8 @@ deliberate trade, and the price is paid in **lifetime, not scope**:
 
 The only credential, the gate device token, lives in the SQLCipher event database (Keystore-wrapped
 key) and is deleted with it on close. No analytics SDK. No location. No ticket or attendee data
-in crash reports. Camera frames are decoded in memory and never written to disk.
+in crash reports (crash reporting is off unless a release is built with a Sentry DSN, and then runs
+through `CrashScrubber`). Camera frames are decoded in memory and never written to disk.
 
 ### V-a. Five screens, one modal
 

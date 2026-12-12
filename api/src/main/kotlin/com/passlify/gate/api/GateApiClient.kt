@@ -63,8 +63,11 @@ class GateApiClient(
         get(url("events/$eventId/scan-manifest") { if (since != null) addQueryParameter("since", since.toString()) }, MANIFEST_TIMEOUT)
 
     /**
-     * The online verdict. Deliberately short timeout: an operator holding someone at the door for
-     * ten seconds is worse than falling back to the manifest after four.
+     * The online verdict, bounded by [SCAN_TIMEOUT] (2.5 s, GATE_APP_SPEC.md §4). Past it the scan
+     * falls back to the manifest — an amber provisional admit, or "can't verify" for a ticket the
+     * manifest doesn't hold yet. Short enough that nobody waits at the door; long enough that a warm
+     * request on a congested venue network (and a cold TLS handshake after the connection idled out)
+     * still gets the authoritative answer instead of a needless offline verdict.
      */
     suspend fun scan(body: ScanRequestDto): ApiResult<ScanResponseDto> = post("scan", body, timeout = SCAN_TIMEOUT)
 
@@ -152,7 +155,7 @@ class GateApiClient(
     companion object {
         const val GATE_TOKEN_HEADER = "X-Passlify-Gate-Token"
 
-        private val SCAN_TIMEOUT: Duration = Duration.ofSeconds(4)
+        internal val SCAN_TIMEOUT: Duration = Duration.ofMillis(2_500)
         private val REDEEM_TIMEOUT: Duration = Duration.ofSeconds(15)
         private val SYNC_TIMEOUT: Duration = Duration.ofSeconds(30)
         private val MANIFEST_TIMEOUT: Duration = Duration.ofSeconds(90)

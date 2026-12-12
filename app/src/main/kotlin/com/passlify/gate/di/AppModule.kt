@@ -15,6 +15,8 @@ import com.passlify.gate.domain.ScanPipeline
 import com.passlify.gate.domain.ScanRecorder
 import com.passlify.gate.domain.TicketManifest
 import com.passlify.gate.platform.AndroidMonotonicClock
+import com.passlify.gate.platform.work.WorkManagerSyncScheduler
+import com.passlify.gate.scan.SyncScheduler
 import com.passlify.gate.session.SessionStore
 import com.passlify.gate.ui.DemoControls
 import dagger.Binds
@@ -34,6 +36,11 @@ abstract class AppBindings {
     @Binds
     @Singleton
     abstract fun monotonicClock(impl: AndroidMonotonicClock): MonotonicClock
+
+    /** Background upload of the offline queue (GATE-0016). */
+    @Binds
+    @Singleton
+    abstract fun syncScheduler(impl: WorkManagerSyncScheduler): SyncScheduler
 }
 
 /**

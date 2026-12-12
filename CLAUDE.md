@@ -80,9 +80,10 @@ Done: scaffold, theme, scan pipeline, roster, the gate-code flow, live manifest/
 Room + SQLCipher event database (spec §8, `storage/GateStorage.kt`; database file + key deleted on
 close; 0.2.x encrypted files imported on upgrade).
 Debug builds can still open an event with a pasted organizer JWT (Server settings / `debug_jwt`).
-Sync is in-process (on reconnect, every 30 s while anything is queued, and "sync now"); it stops when
-the process dies and resumes on the next start. Next in this repo: a real-phone camera pass, then
-WorkManager so sync continues while backgrounded.
+Sync runs in-process (on reconnect, every 30 s while anything is queued, and "sync now") and, while
+anything is queued, as a WorkManager job that uploads once the phone is online even if the app is
+backgrounded or was killed (`platform/work/ScanSyncWorker.kt`). Next in this repo: a real-phone
+camera pass.
 
 Storage tests that need SQLCipher/the Keystore are instrumented:
 `./gradlew :app:connectedDebugAndroidTest` with the `Passlify_Gate` emulator running.
@@ -91,7 +92,7 @@ Port the tuned constants from `../passlify-admin-ui/src/features/events/checkin/
 (dedup 3500ms, cooldown 1400ms) — they were tuned at real doors. Don't re-derive them.
 
 ## On completion
-`./gradlew lint test assembleDebug` green (350 JVM tests as of 2026-12-12; CI runs only
-`:domain`/`:api` tests + lint + assemble, so run `:app` tests locally); update `projects/passlify-gate-app/` `CHANGELOG.md` +
+`./gradlew lint test assembleDebug` green (371 JVM tests as of 2026-12-12; CI runs all three
+modules' JVM tests + lint + assemble; the emulator job is weekly / on demand); update `projects/passlify-gate-app/` `CHANGELOG.md` +
 `ACTIVE_WORK.md` + `CURRENT_STATE.md`, and `coordination/INTEGRATION_STATUS.md` if capability
 changed. **Distinguish "built" from "verified against a running backend"** — say which you have.

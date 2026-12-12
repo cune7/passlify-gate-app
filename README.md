@@ -5,14 +5,14 @@ in under a second — **including when the venue has no internet**.
 
 Part of [Passlify](../passlify-spec/README.md); one of five side-by-side repos under `~/repo/passlify/`.
 
-> **Status (0.4.0, versionCode 4; checked 2026-12-12): wired to the real backend, gate codes included.**
+> **Status (0.5.0, versionCode 5; checked 2026-12-12): wired to the real backend, gate codes included.**
 > No sign-in: the app opens with a **gate code** (one code = one phone). Redeem, manifest + delta,
 > online scan, offline queue, batch sync, history, revoke → access lost, and close were all
 > **verified end to end against the local backend** (emulator → `:8081`). Not yet done: a pass on a
 > real phone with a real camera, and a production release (production is not deployed and the real release keystore does not exist yet).
 >
-> `./gradlew lint test assembleDebug` is green: **350 JVM unit tests** (`:domain` 135 · `:api` 82,
-> including the OpenAPI drift check and a MockWebServer client test · `:app` 133), plus **17
+> `./gradlew lint test assembleDebug` is green: **371 JVM unit tests** (`:domain` 135 · `:api` 85,
+> including the OpenAPI drift check and a MockWebServer client test · `:app` 151), plus **17
 > instrumented tests** (`./gradlew :app:connectedDebugAndroidTest`, emulator: SQLCipher storage,
 > DAOs, the Room migration, the queue across process death). Live state:
 > [`CURRENT_STATE.md`](../passlify-spec/projects/passlify-gate-app/CURRENT_STATE.md).
@@ -76,8 +76,10 @@ event's duration, and it's the accepted price of the feature.
 Kotlin 2.4 · AGP 9.4 · Jetpack Compose (BOM 2026.09) · CameraX 1.6 + ML Kit Barcode Scanning 17.3
 (bundled model) · OkHttp 5 + kotlinx.serialization · Room 2.8 on SQLCipher 4.21 · Android Keystore ·
 Hilt · Gradle 9.7 (Kotlin DSL, version catalog `gradle/libs.versions.toml`) · **minSdk 26,
-targetSdk 36, compileSdk 37.2**. No AppAuth, no WorkManager, no Keycloak login — the device token
-from a redeemed gate code is the only credential.
+targetSdk 36, compileSdk 37.2**. WorkManager 2.12 uploads the offline queue in the background;
+Sentry (`sentry-android-core`, crash reports only) is compiled in but dormant unless a release is
+built with a DSN. No AppAuth, no Keycloak login — the device token from a redeemed gate code is the
+only credential.
 
 `applicationId` = `com.passlify.gate`.
 
@@ -128,9 +130,12 @@ From the command line:
 ```
 
 CI (`.github/workflows/ci.yml`, push to `main` / PRs) runs wrapper validation, `:domain:test
-:api:test`, `:app:lintDebug` and `:app:assembleDebug`. It does **not** run `:app`'s unit tests or the
-instrumented tests — run those locally. Without the `SPEC_REPO` variable + `SPEC_REPO_TOKEN` secret
-it skips `:api:test` (the drift check) with a warning annotation.
+:api:test`, `:app:test` (the `:app` JVM tests), `:app:lintDebug` and `:app:assembleDebug`. Without the
+`SPEC_REPO` variable + `SPEC_REPO_TOKEN` secret it skips `:api:test` (the drift check) with a warning
+annotation. The **instrumented tests** run in a separate `instrumented` job on an API 34 emulator
+(`reactivecircus/android-emulator-runner`): weekly, and on demand (Actions → CI → Run workflow →
+tick "instrumented"). Not on every push: an emulator boot costs ~10 minutes and is the flakiest part
+of Android CI, while the JVM suite covers the same logic against in-memory fakes.
 
 `:api:test` includes the **OpenAPI drift check**, which reads `../passlify-spec/openapi.json`
 directly. It needs the repos side by side (the documented workspace layout); set
@@ -144,7 +149,7 @@ truncated download fails loudly instead of running.
 
 | Build | Server | Cleartext HTTP |
 |-------|--------|----------------|
-| release | `https://api.passlify.com` (placeholder — production isn't deployed yet); not editable | **never** (`src/main/res/xml/network_security_config.xml`) |
+| release | `-PgateApiUrl`, default `https://api.passlify.com` (core's `API_HOST`); fixed in the APK, not editable. The build refuses anything but an `https://host[:port]` origin | **never** (`src/main/res/xml/network_security_config.xml`) |
 | debug | `http://10.0.2.2:8081` (the host, from the emulator); editable | allowed (`src/debug/res/xml/network_security_config.xml`) |
 
 Debug builds have a hidden **Server** setting: **long-press the Passlify logo** on the code screen
@@ -163,8 +168,9 @@ Nothing secret is in this repo. **The real release keystore does not exist yet �
 backing it up is an owner task before the first release.** Signing reads four values
 (`GATE_KEYSTORE_FILE`, `GATE_KEYSTORE_PASSWORD`, `GATE_KEY_ALIAS`, `GATE_KEY_PASSWORD`) from
 `~/.gradle/gradle.properties` (never the repo's `gradle.properties`) or the environment. What each
-one means, with the other build properties (`gateServerUrl`, `gateCodeHosts`, `gateApiPins`,
-`gateApiPinsExpire`), is in the canonical reference:
+one means, with the other build properties (`gateApiUrl`, `gateServerUrl`, `gateCodeHosts`,
+`gateApiPins`, `gateApiPinsExpire`, `gateSentryDsn`, `gateSentryEnvironment`), is in the canonical
+reference:
 [`ENVIRONMENT_VARIABLES.md` §9](../passlify-spec/architecture/ENVIRONMENT_VARIABLES.md#9-gate-app-passlify-gate-app-gradle-properties-at-build-time).
 
 Create the upload/signing key **once**, outside any repo:
@@ -214,10 +220,25 @@ $ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs app/build/output
   does not open the file), the app deletes the unreadable database and starts clean rather than crash
   at the door. Anything in it, including unsynced scans, is gone; the phone needs a new gate code
   (`storage/GateStorage.kt`, covered by an instrumented test).
-- **Logs carry no ticket or attendee data** — only counts, versions and error classes. There is no
-  crash reporter and no analytics SDK.
+- **Certificate pins follow the API host.** The pins are the root CAs Caddy gets production
+  certificates from (Let's Encrypt, ZeroSSL), applied to whatever host `-PgateApiUrl` names; a host
+  served from another CA needs `-PgateApiPins` too.
+- **Logs carry no ticket or attendee data** — only counts, versions and error classes. No analytics
+  SDK.
+- **Crash reporting is off unless built in.** A release built with `-PgateSentryDsn=…` reports crashes
+  and ANRs to Sentry; without it (and in every debug build) the SDK never starts (auto-init is off in
+  the manifest). No default PII, no breadcrumbs, no screenshots or view hierarchy (the roster and the
+  camera are on screen), no traces or sessions; `platform/crash/CrashScrubber.kt` applies the same
+  rules as core and the UIs and drops any exception text that still looks like data, because names
+  cannot be matched by a pattern (OBSERVABILITY.md §2).
+- **Background sync.** Offline admits are uploaded by a WorkManager job as soon as the phone has a
+  network, also when the app is backgrounded or was killed (`platform/work/ScanSyncWorker.kt`). The
+  job carries no data: it asks the app's sync engine for one pass over the SQLCipher queue with the
+  same token and the same pinned client, and retries with backoff (30 s, exponential) while anything
+  is still queued.
 
-All build properties (`-PgateServerUrl`, `-PgateApiPins`, `-PgateApiPinsExpire`, `-PgateCodeHosts`):
+All build properties (`-PgateApiUrl`, `-PgateServerUrl`, `-PgateApiPins`, `-PgateApiPinsExpire`,
+`-PgateCodeHosts`, `-PgateSentryDsn`, `-PgateSentryEnvironment`):
 [`ENVIRONMENT_VARIABLES.md` §9](../passlify-spec/architecture/ENVIRONMENT_VARIABLES.md#9-gate-app-passlify-gate-app-gradle-properties-at-build-time).
 
 ### Test on a real phone

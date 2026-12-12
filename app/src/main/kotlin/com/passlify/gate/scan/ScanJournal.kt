@@ -111,4 +111,20 @@ data class SyncState(
 interface SyncEngine {
     val state: StateFlow<SyncState>
     fun syncNow()
+
+    /**
+     * One background pass for [com.passlify.gate.scan.ScanSyncWorker] (WorkManager): upload what is
+     * queued and **suspend until that pass ends**, then say whether the worker should come back.
+     * The default suits engines with nothing durable to upload (the debug demo night).
+     */
+    suspend fun syncInBackground(): BackgroundSync = BackgroundSync.DONE
+}
+
+/** What a background sync pass leaves for WorkManager to do. */
+enum class BackgroundSync {
+    /** Nothing left to upload, or nothing this device may upload (no open event, access lost). */
+    DONE,
+
+    /** Still queued (offline again, server error, a `Retry` row): run again later, with backoff. */
+    RETRY,
 }

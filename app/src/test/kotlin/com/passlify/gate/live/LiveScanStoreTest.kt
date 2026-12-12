@@ -13,10 +13,13 @@ import com.passlify.gate.domain.Admission
 import com.passlify.gate.domain.DenyReason
 import com.passlify.gate.domain.ScannedTicket
 import com.passlify.gate.domain.Verdict
+import com.passlify.gate.scan.BackgroundSync
 import com.passlify.gate.scan.Conflict
+import com.passlify.gate.scan.SyncScheduler
 import com.passlify.gate.scan.ScanRecord
 import com.passlify.gate.scan.SyncStatus
 import com.passlify.gate.session.AppScope
+import com.passlify.gate.domain.AccessLoss
 import com.passlify.gate.session.GateSession
 import com.passlify.gate.session.SessionStore
 import com.passlify.gate.storage.LocalUseRow
@@ -40,7 +43,9 @@ import io.mockk.mockk
 import io.mockk.verify
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -69,9 +74,15 @@ class LiveScanStoreTest {
     private val sessionStore = mockk<SessionStore> { every { state } returns session }
     private val identity = mockk<DeviceIdentity> { every { deviceId } returns "dev-1" }
     private val clock = ServerClock()
+    private val scheduler = object : SyncScheduler {
+        var scheduled = 0
+        var cancelled = 0
+        override fun schedule() { scheduled++ }
+        override fun cancel() { cancelled++ }
+    }
 
     private fun TestScope.store() =
-        LiveScanStore(api, manifest, sessionStore, net, identity, clock, fs.storage, AppScope(backgroundScope.coroutineContext))
+        LiveScanStore(api, manifest, sessionStore, net, identity, clock, fs.storage, AppScope(backgroundScope.coroutineContext), scheduler)
 
     private fun admission(id: String, at: Instant = t0, ticket: String = "T-$id", gate: String? = "Ulaz A") =
         Admission(scanId = id, ticketId = ticket, qrToken = "QR-$id", gate = gate, at = at)
@@ -375,9 +386,109 @@ class LiveScanStoreTest {
     @Test
     fun `nothing is read when there is no event database`() = runTest {
         val empty = FakeStorage(exists = false)
-        val store = LiveScanStore(api, manifest, sessionStore, net, identity, clock, empty.storage, AppScope(backgroundScope.coroutineContext))
+        val store = LiveScanStore(api, manifest, sessionStore, net, identity, clock, empty.storage, AppScope(backgroundScope.coroutineContext), scheduler)
         store.records.value.shouldBeEmpty()
         verify(exactly = 0) { empty.storage.db() }
+    }
+
+    // --- background sync (WorkManager, GATE-0016) ---------------------------------------------------
+
+    @Test
+    fun `an offline admit asks for a background upload, once while the queue is non-empty`() = runTest {
+        val store = store()
+        runCurrent()
+        scheduler.scheduled shouldBe 0
+
+        store.recordAdmission(admission("a"))
+        store.recordAdmission(admission("b"))
+        runCurrent()
+        scheduler.scheduled shouldBe 1
+    }
+
+    @Test
+    fun `a queue found at start (the OS restarted the process) is scheduled too`() = runTest {
+        fs.scans.put(
+            ScanRow(
+                clientScanId = "old", scannedAt = t0.toString(), scannedAtMs = t0.toEpochMilli(), kind = "ADMITTED_OFFLINE",
+                sync = "PENDING", qrToken = "QR-old", entryHash = "H-old",
+            ),
+        )
+        store()
+        runCurrent()
+        scheduler.scheduled shouldBe 1
+    }
+
+    @Test
+    fun `the background pass uploads the queue, waits for it and reports done`() = runTest {
+        val store = store()
+        store.recordAdmission(admission("a"))
+        net.online.value = true
+
+        store.syncInBackground() shouldBe BackgroundSync.DONE
+
+        sent.single().scans.single().clientScanId shouldBe "a"
+        store.state.value.pending shouldBe 0
+        fs.scans.get("a").shouldNotBeNull().qrToken.shouldBeNull()
+    }
+
+    @Test
+    fun `offline, the background pass sends nothing and asks to retry`() = runTest {
+        val store = store()
+        store.recordAdmission(admission("a"))
+
+        store.syncInBackground() shouldBe BackgroundSync.RETRY
+        sent.shouldBeEmpty()
+    }
+
+    @Test
+    fun `a server failure keeps the rows queued and asks to retry`() = runTest {
+        answer = { ApiResult.NetworkError(IOException("reset")) }
+        val store = store()
+        store.recordAdmission(admission("a"))
+        net.online.value = true
+
+        store.syncInBackground() shouldBe BackgroundSync.RETRY
+        store.state.value.pending shouldBe 1
+        fs.scans.get("a").shouldNotBeNull().qrToken shouldBe "QR-a"
+    }
+
+    @Test
+    fun `without an open event the background pass does nothing and stops`() = runTest {
+        val store = store()
+        store.recordAdmission(admission("a"))
+        net.online.value = true
+        session.value = GateSession.AccessLost(EVENT, "Ulaz A", AccessLoss.REVOKED)
+
+        store.syncInBackground() shouldBe BackgroundSync.DONE
+        sent.shouldBeEmpty()
+        store.state.value.pending shouldBe 1 // kept: the record of who got in
+    }
+
+    @Test
+    fun `an empty queue is done at once`() = runTest {
+        net.online.value = true
+        store().syncInBackground() shouldBe BackgroundSync.DONE
+        sent.shouldBeEmpty()
+    }
+
+    @Test
+    fun `a background pass during an in-process sync joins it instead of sending the batch twice`() = runTest {
+        coEvery { api.batch(any()) } coAnswers {
+            delay(5_000)
+            firstArg<ScanBatchRequestDto>().also(sent::add).let(answer)
+        }
+        val store = store()
+        store.recordAdmission(admission("a"))
+        net.online.value = true
+        store.syncNow()
+        runCurrent()
+
+        val pass = backgroundScope.launch { store.syncInBackground() shouldBe BackgroundSync.DONE }
+        advanceTimeBy(6_000)
+        runCurrent()
+
+        pass.isCompleted shouldBe true
+        sent shouldHaveSize 1
     }
 
     // --- prune / wipe --------------------------------------------------------------------------------
@@ -405,6 +516,7 @@ class LiveScanStoreTest {
         store.wipe()
         store.records.value.shouldBeEmpty()
         store.state.value.pending shouldBe 0
+        scheduler.cancelled shouldBe 1 // and the background upload request goes with it
 
         // Nothing left to send, even once a connection appears.
         net.online.value = true

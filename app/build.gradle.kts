@@ -1,9 +1,25 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+}
+
+/**
+ * The release build's API base URL: `-PgateApiUrl=https://api.example.com` (default the production
+ * API). Checked here so a wrong value fails the build instead of shipping an APK that can't connect:
+ * https only (release forbids clear text and pins the host's CA), no path, no query.
+ */
+fun releaseApiUrl(): String {
+    val raw = providers.gradleProperty("gateApiUrl").getOrElse("https://api.passlify.com").trim().trimEnd('/')
+    val uri = runCatching { URI(raw) }.getOrNull()
+    require(uri != null && uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.path.isNullOrEmpty() && uri.query == null && uri.userInfo == null) {
+        "gateApiUrl must be an https origin such as https://api.passlify.com (got '$raw')"
+    }
+    return raw
 }
 
 android {
@@ -20,12 +36,14 @@ android {
         applicationId = "com.passlify.gate"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
 
-        // The backend. Release: the production API (a placeholder until production is deployed).
-        // Debug overrides it below and lets the hidden Server settings change it at runtime.
-        buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://api.passlify.com\"")
+        // The backend. Release: -PgateApiUrl (default https://api.passlify.com, core's `API_HOST`),
+        // fixed in the APK — release has no Server settings (SEC-G-04). Must be https: release allows
+        // no clear text, and the certificate pins (below) apply to this URL's host. Debug overrides it
+        // below and lets the hidden Server settings change it at runtime.
+        buildConfigField("String", "DEFAULT_SERVER_URL", "\"${releaseApiUrl()}\"")
 
         // SEC-G-07: hosts whose https://<host>/gate/<code> QR the code screen accepts, besides
         // passlify.com / www.passlify.com. Comma-separated; -PgateCodeHosts=staging.passlify.com,…
@@ -37,6 +55,11 @@ android {
         // Move the expiry forward with every release — see ApiPinning for why it exists.
         buildConfigField("String", "API_PINS", "\"${providers.gradleProperty("gateApiPins").getOrElse("")}\"")
         buildConfigField("String", "API_PINS_EXPIRE", "\"${providers.gradleProperty("gateApiPinsExpire").getOrElse("2027-12-31")}\"")
+
+        // Crash reporting (OBSERVABILITY.md §2, gate row). Empty DSN = the SDK is never initialised;
+        // debug builds never report, whatever is set. -PgateSentryDsn=… -PgateSentryEnvironment=…
+        buildConfigField("String", "SENTRY_DSN", "\"${providers.gradleProperty("gateSentryDsn").getOrElse("").trim()}\"")
+        buildConfigField("String", "SENTRY_ENVIRONMENT", "\"${providers.gradleProperty("gateSentryEnvironment").getOrElse("production").trim()}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -149,6 +172,9 @@ dependencies {
     implementation(libs.accompanist.permissions)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.sentry.android.core)
 
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)

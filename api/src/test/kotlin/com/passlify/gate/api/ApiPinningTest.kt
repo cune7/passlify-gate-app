@@ -19,6 +19,15 @@ class ApiPinningTest {
     }
 
     @Test
+    fun `a release built for another host (-PgateApiUrl) pins that host, with the same CA roots`() {
+        // The pins are root CAs (Caddy's ACME issuers), not the host's own key: valid for any host
+        // production serves, so overriding the host never needs new pins unless the CA changes.
+        val p = ApiPinning.pinner("https://api.staging.example.com", ApiPinning.DEFAULT_PINS, LocalDate.parse("2027-12-31"), today)
+        p!!.pins.map { it.pattern }.toSet() shouldBe setOf("api.staging.example.com")
+        p.pins shouldHaveSize 4
+    }
+
+    @Test
     fun `switches itself off after the expiry date, so an old app degrades to normal TLS`() {
         ApiPinning.pinner("https://api.passlify.com", ApiPinning.DEFAULT_PINS, LocalDate.parse("2026-12-10"), today) shouldBe null
     }

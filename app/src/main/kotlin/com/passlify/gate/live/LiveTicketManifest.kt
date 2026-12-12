@@ -274,6 +274,11 @@ class LiveTicketManifest @Inject constructor(
 
     private companion object {
         const val TAG = "LiveManifest"
+        /**
+         * Delta poll while online (GATE_APP_SPEC.md §5.6 `MANIFEST_REFRESH_MS`). 60 s: a ticket sold
+         * at the box office or on the phone in the queue is in the manifest within a minute, so an
+         * offline fallback rarely meets an unknown ticket; a delta is a few hundred bytes.
+         */
         const val POLL_MS = 60_000L
     }
 }

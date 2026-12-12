@@ -61,7 +61,7 @@ class LiveScanStoreDeviceTest {
         val api = GateApiClient(OkHttpClient(), { "http://127.0.0.1:9" }, { null }, "test")
         val session = SessionStore({ }, storage, scope, DoorMemory(context))
         val manifest = LiveTicketManifest(api, session, storage, offline, scope)
-        val store = LiveScanStore(api, manifest, session, offline, DeviceIdentity(context), ServerClock(), storage, scope)
+        val store = LiveScanStore(api, manifest, session, offline, DeviceIdentity(context), ServerClock(), storage, scope, com.passlify.gate.scan.SyncScheduler.None)
         return World(storage, session, manifest, store)
     }
 

@@ -12,11 +12,13 @@ import com.passlify.gate.config.DeviceIdentity
 import com.passlify.gate.domain.Admission
 import com.passlify.gate.domain.DenyReason
 import com.passlify.gate.domain.ScanRecorder
+import com.passlify.gate.scan.BackgroundSync
 import com.passlify.gate.scan.Conflict
 import com.passlify.gate.scan.ScanJournal
 import com.passlify.gate.scan.ScanRecord
 import com.passlify.gate.scan.SyncEngine
 import com.passlify.gate.scan.SyncState
+import com.passlify.gate.scan.SyncScheduler
 import com.passlify.gate.scan.SyncStatus
 import com.passlify.gate.session.AppScope
 import com.passlify.gate.session.Connectivity
@@ -32,6 +34,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -45,7 +49,9 @@ import kotlinx.coroutines.launch
  * into "didn't complete" — never a green screen. Memory is updated only after the commit.
  *
  * Sync (`POST /scan/batch`, DEP-027) runs by itself on reconnect, every half minute while anything
- * is queued, and on "sync now". Idempotent on `clientScanId`, so a flaky connection can resend a
+ * is queued, and on "sync now" — and, whenever something is queued, a WorkManager request
+ * ([SyncScheduler], [syncInBackground]) uploads it once the device is online even if the app is in
+ * the background or was killed. Idempotent on `clientScanId`, so a flaky connection can resend a
  * whole batch safely. An entry the server didn't store (`error`) stays queued. **Never blocks a scan.**
  */
 @Singleton
@@ -58,6 +64,7 @@ class LiveScanStore @Inject constructor(
     private val clock: ServerClock,
     private val storage: GateStorage,
     private val scope: AppScope,
+    private val scheduler: SyncScheduler,
 ) : ScanRecorder, ScanJournal, SyncEngine {
 
     private val lock = Any()
@@ -72,10 +79,15 @@ class LiveScanStore @Inject constructor(
     private val _state = MutableStateFlow(SyncState())
     override val state: StateFlow<SyncState> = _state.asStateFlow()
 
-    private var syncJob: Job? = null
+    @Volatile private var syncJob: Job? = null
 
     init {
         load()
+        // Anything queued — at start (a process the OS restarted) or by a new offline admit — gets a
+        // background upload request, so it leaves the phone even if nobody reopens the app.
+        scope.launch {
+            _state.map { it.pending > 0 }.distinctUntilChanged().collect { queued -> if (queued) scheduler.schedule() }
+        }
         scope.launch {
             connectivity.online.collect { online ->
                 if (online && _state.value.pending > 0) {
@@ -153,9 +165,29 @@ class LiveScanStore @Inject constructor(
     // --- SyncEngine --------------------------------------------------------------------------------
 
     override fun syncNow() {
-        if (syncJob?.isActive == true || !connectivity.online.value) return
-        val open = session.state.value as? GateSession.Open ?: return
-        syncJob = scope.launch {
+        synchronized(lock) { startSync() }
+    }
+
+    /**
+     * WorkManager's pass: nothing to do without an open event (closed = wiped; access lost = the
+     * server refuses this device, and the rows stay as the record of who got in); otherwise sync and
+     * wait for that pass, then retry later if anything is still queued.
+     */
+    override suspend fun syncInBackground(): BackgroundSync {
+        if (session.state.value !is GateSession.Open) return BackgroundSync.DONE
+        if (_state.value.pending == 0) return BackgroundSync.DONE
+        if (!connectivity.online.value) return BackgroundSync.RETRY
+        val job = synchronized(lock) { startSync() }
+        job?.join()
+        return if (_state.value.pending == 0) BackgroundSync.DONE else BackgroundSync.RETRY
+    }
+
+    /** The running pass, a new one, or `null` when offline / no open event. Caller holds [lock]. */
+    private fun startSync(): Job? {
+        syncJob?.takeIf { it.isActive }?.let { return it }
+        if (!connectivity.online.value) return null
+        val open = session.state.value as? GateSession.Open ?: return null
+        return scope.launch {
             _state.update { it.copy(syncing = true) }
             try {
                 while (true) {
@@ -197,7 +229,7 @@ class LiveScanStore @Inject constructor(
                 _state.update { it.copy(syncing = false) }
                 recount()
             }
-        }
+        }.also { syncJob = it }
     }
 
     private fun apply(outcomes: List<BatchOutcome>) {
@@ -242,6 +274,7 @@ class LiveScanStore @Inject constructor(
     /** Close-event wipe of what this holds in memory; the rows go with the database ([GateStorage.destroy]). */
     fun wipe() {
         syncJob?.cancel()
+        scheduler.cancel()
         synchronized(lock) {
             queue.clear()
             _records.value = emptyList()

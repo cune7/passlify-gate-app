@@ -62,6 +62,30 @@ class GateApiClientTest {
     }
 
     @Test
+    fun `the online scan gives up after the spec's 2_5 s and reports the network, so the door falls back`() = runTest {
+        GateApiClient.SCAN_TIMEOUT shouldBe java.time.Duration.ofMillis(2_500)
+        server.enqueue(
+            MockResponse.Builder().code(200).body("""{"result":"ALLOWED","ticket":{"id":"t"}}""")
+                .headersDelay(3_500, java.util.concurrent.TimeUnit.MILLISECONDS).build(),
+        )
+        val started = System.nanoTime()
+
+        client.scan(ScanRequestDto(qrToken = "q", eventId = "e")).shouldBeInstanceOf<ApiResult.NetworkError>()
+
+        val tookMs = (System.nanoTime() - started) / 1_000_000
+        (tookMs in 2_400..3_400) shouldBe true
+    }
+
+    @Test
+    fun `a slow but in-time answer (1_5 s) is still the authoritative verdict`() = runTest {
+        server.enqueue(
+            MockResponse.Builder().code(200).body("""{"result":"ALLOWED","ticket":{"id":"t"}}""")
+                .headersDelay(1_500, java.util.concurrent.TimeUnit.MILLISECONDS).build(),
+        )
+        client.scan(ScanRequestDto(qrToken = "q", eventId = "e")).shouldBeInstanceOf<ApiResult.Ok<*>>()
+    }
+
+    @Test
     fun `the debug JWT goes out as a bearer token`() = runTest {
         credential = GateCredential.DebugJwt("eyJ.jwt")
         respond(200, """{"id":"e1","name":"X"}""")
