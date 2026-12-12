@@ -22,7 +22,8 @@ user explicitly asks** — commit straight to `main`. (Standing rule, set 2026-0
 
 ## Read before you work (minimal startup set — do NOT read the whole spec repo)
 - **`../passlify-spec/GATE_APP_SPEC.md` — the specification. Read it fully before writing code.**
-- `../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md` — endpoint contracts (DEP-024…031)
+- `../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md` — endpoint contracts (DEP-024…030, DEP-032;
+  **gate access codes = DEP-033**, which superseded the Keycloak client DEP-031)
 - `.specify/memory/constitution.md` — this repo's non-negotiables
 - `../passlify-spec/shared/CROSS_PROJECT_RULES.md`, `NAMING_CONVENTIONS.md`, `API_CONVENTIONS.md`, `SECURITY_RULES.md`
 - `../passlify-spec/coordination/HANDOFF_LOG.md` (shared inbox — read first), `INTEGRATION_STATUS.md`,
@@ -46,9 +47,9 @@ Never edit `../passlify-spec/openapi.json` (backend-generated) or any domain spe
 must change, record a `DEP-###` in `CROSS_PROJECT_DEPENDENCIES.md`, append a `HANDOFF_LOG.md` line,
 and ask — never reach into another repo.
 
-> ⚠️ There is **no typed-client generator here yet** (unlike the web repos' `pnpm gen:api` + CI drift
-> check). Kotlin DTOs can silently diverge from the contract. Decide the approach before GATE-T3 —
-> see `projects/passlify-gate-app/KNOWN_GAPS.md`.
+There is no typed-client generator here (unlike the web repos' `pnpm gen:api`). Instead `:api` keeps
+hand-written DTOs and `OpenApiContractTest` reads `../passlify-spec/openapi.json` and fails on drift in
+either direction (GATE-0004). Regenerate nothing; fix the DTOs when it fails.
 
 ## Rules that decide whether a person gets through a door
 - **A denial is a verdict, not an error.** HTTP 200 + `DENIED` = refuse. Non-200 = transport failure
@@ -60,7 +61,7 @@ and ask — never reach into another repo.
 - **Never persist a raw ticket id** — salted hashes only.
 - **The manifest is the roster** and holds every attendee name. The privacy guarantee is *lifetime*:
   SQLCipher, one event at a time, **wipe on close**, **no export path** — never add one.
-- **Never block a scan** on a token refresh, a manifest download, or a sync.
+- **Never block a scan** on the network, a manifest download, or a sync.
 - **Audio + haptic feedback is functional**, not polish — the operator is looking at people, not the
   screen.
 - `domain/` has **no `android.*` imports**.
@@ -79,7 +80,9 @@ Done: scaffold, theme, scan pipeline, roster, the gate-code flow, live manifest/
 Room + SQLCipher event database (spec §8, `storage/GateStorage.kt`; database file + key deleted on
 close; 0.2.x encrypted files imported on upgrade).
 Debug builds can still open an event with a pasted organizer JWT (Server settings / `debug_jwt`).
-Next in this repo: WorkManager for sync while backgrounded.
+Sync is in-process (on reconnect, every 30 s while anything is queued, and "sync now"); it stops when
+the process dies and resumes on the next start. Next in this repo: a real-phone camera pass, then
+WorkManager so sync continues while backgrounded.
 
 Storage tests that need SQLCipher/the Keystore are instrumented:
 `./gradlew :app:connectedDebugAndroidTest` with the `Passlify_Gate` emulator running.
@@ -88,6 +91,7 @@ Port the tuned constants from `../passlify-admin-ui/src/features/events/checkin/
 (dedup 3500ms, cooldown 1400ms) — they were tuned at real doors. Don't re-derive them.
 
 ## On completion
-`./gradlew lint test assembleDebug` green; update `projects/passlify-gate-app/` `CHANGELOG.md` +
+`./gradlew lint test assembleDebug` green (350 JVM tests as of 2026-12-12; CI runs only
+`:domain`/`:api` tests + lint + assemble, so run `:app` tests locally); update `projects/passlify-gate-app/` `CHANGELOG.md` +
 `ACTIVE_WORK.md` + `CURRENT_STATE.md`, and `coordination/INTEGRATION_STATUS.md` if capability
 changed. **Distinguish "built" from "verified against a running backend"** — say which you have.

@@ -57,13 +57,15 @@ deliberate trade, and the price is paid in **lifetime, not scope**:
 - **Closing the event deletes it immediately** — not a scheduled purge, a delete on the way out.
 - **No export, no share, no copy.** There is no CSV button and there must never be one.
 
-Tokens live in `EncryptedSharedPreferences`. No analytics SDK. No location. No ticket or attendee data
+The only credential, the gate device token, lives in the SQLCipher event database (Keystore-wrapped
+key) and is deleted with it on close. No analytics SDK. No location. No ticket or attendee data
 in crash reports. Camera frames are decoded in memory and never written to disk.
 
 ### V-a. Five screens, one modal
 
-Sign in · enter event code · gate label · scanner · roster — plus the verdict overlay. That is the
-whole app.
+Enter gate code · gate (door) setup · scanner · roster · activity — plus the verdict overlay. That is
+the whole app. *(There is no sign-in: since 2026-12-11 a one-time gate code binds the phone to one
+event; DEP-031's Keycloak login was superseded by DEP-033.)*
 
 Every screen a tired operator navigates past at 01:00 is a cost. No dashboards, no revenue, no
 charts, no event editing, no multi-event state. **If a feature does not help someone get through a

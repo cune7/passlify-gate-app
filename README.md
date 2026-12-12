@@ -5,13 +5,17 @@ in under a second — **including when the venue has no internet**.
 
 Part of [Passlify](../passlify-spec/README.md); one of five side-by-side repos under `~/repo/passlify/`.
 
-> **Status: wired to the real backend, gate codes included (2026-12-11).** No sign-in: the app
-> opens with a **gate code** (one code = one phone). Redeem, manifest + delta, online scan, offline
-> queue, batch sync, history, revoke → access lost, and close were all **verified end to end against
-> the local backend** (emulator → `:8081`).
+> **Status (0.4.0, versionCode 4; checked 2026-12-12): wired to the real backend, gate codes included.**
+> No sign-in: the app opens with a **gate code** (one code = one phone). Redeem, manifest + delta,
+> online scan, offline queue, batch sync, history, revoke → access lost, and close were all
+> **verified end to end against the local backend** (emulator → `:8081`). Not yet done: a pass on a
+> real phone with a real camera, and a production release (production is not deployed and the real release keystore does not exist yet).
 >
-> `./gradlew lint test assembleDebug` is green: **~175 unit tests** across `:domain`, `:api`
-> (including the OpenAPI drift check and a MockWebServer client test) and `:app`.
+> `./gradlew lint test assembleDebug` is green: **350 JVM unit tests** (`:domain` 135 · `:api` 82,
+> including the OpenAPI drift check and a MockWebServer client test · `:app` 133), plus **17
+> instrumented tests** (`./gradlew :app:connectedDebugAndroidTest`, emulator: SQLCipher storage,
+> DAOs, the Room migration, the queue across process death). Live state:
+> [`CURRENT_STATE.md`](../passlify-spec/projects/passlify-gate-app/CURRENT_STATE.md).
 >
 > **Languages:** English and Serbian (Latin script), with Serbian the default on Serbian devices. On
 > Android 13+ the language can be set per app (Settings → Apps → Passlify Gate → Language), or
@@ -61,30 +65,32 @@ Full reasoning: [`GATE_APP_SPEC.md`](../passlify-spec/GATE_APP_SPEC.md) §5 and 
 The manifest carries every attendee's name and tier, so the roster works offline too. That means a
 **complete guest list sits on the phone while an event is open**.
 
-The privacy guarantee is therefore *lifetime*, not scope: encrypted at rest (AES-256-GCM with a
-Keystore key today; Room + SQLCipher is the target),
+The privacy guarantee is therefore *lifetime*, not scope: encrypted at rest (Room on **SQLCipher**,
+a per-event database key wrapped by an Android Keystore AES-GCM key), a device screen lock required,
 one event at a time, **deleted the moment you close the event**, and **no export path** — no CSV, no
 share sheet, by design. A device lost during a live event does expose the roster; that window is the
 event's duration, and it's the accepted price of the feature.
 
 ## Stack
 
-Kotlin · Jetpack Compose · CameraX + ML Kit Barcode Scanning · OkHttp + kotlinx.serialization ·
-Android Keystore (AES-GCM encrypted files) · Hilt · Gradle (Kotlin DSL) · **minSdk 26**. No AppAuth,
-no Keycloak login — the device token from a redeemed gate code is the only credential.
+Kotlin 2.4 · AGP 9.4 · Jetpack Compose (BOM 2026.09) · CameraX 1.6 + ML Kit Barcode Scanning 17.3
+(bundled model) · OkHttp 5 + kotlinx.serialization · Room 2.8 on SQLCipher 4.21 · Android Keystore ·
+Hilt · Gradle 9.7 (Kotlin DSL, version catalog `gradle/libs.versions.toml`) · **minSdk 26,
+targetSdk 36, compileSdk 37.2**. No AppAuth, no WorkManager, no Keycloak login — the device token
+from a redeemed gate code is the only credential.
 
 `applicationId` = `com.passlify.gate`.
 
-**Dark-only**, in Passlify's own palette — violet-black `#0E0B16`, brand violet `#8B6BFF`, with the
-platform's existing semantic colours carrying the three verdicts (`#34C98A` allowed, `#E0A040`
-provisional, `#FF6B6E` denied). The scanner runs full-screen for hours at a night door; there is no
+**Dark-only**, in Passlify's "Orchid on navy" palette — navy `#07142E` ground, orchid `#D978EC`
+primary, with the platform's semantic colours carrying the three verdicts (`#34C98A` allowed,
+`#E6A812` provisional, `#FF6B6B` denied). The scanner runs full-screen for hours at a night door; there is no
 light theme to build or test. Tokens and component specs:
 [`DESIGN_SYSTEM.md`](../passlify-spec/projects/passlify-gate-app/DESIGN_SYSTEM.md).
 
 ## Building
 
-**`:app` compiles and runs** (first built 2026-12-10, on an arm64 Mac with no Android Studio).
-It has been run on an emulator against the in-memory demo — **not** against a running backend.
+**`:app` compiles and runs** (first built 2026-12-10, on an arm64 Mac with no Android Studio), on an
+emulator against both the in-memory demo and the local backend.
 
 What the first sync needed: drop the `kotlin-android` plugin (AGP 9 has built-in Kotlin),
 foojay-resolver 1.0.0 (0.8 breaks on Gradle 9), and compileSdk **37.2** (AndroidX core 1.19 /
@@ -116,8 +122,15 @@ From the command line:
 ```bash
 ./gradlew :domain:test :api:test   # pure-JVM — no Android SDK needed
 ./gradlew :app:assembleDebug       # needs the SDK
-./gradlew lint test assembleDebug
+./gradlew lint test assembleDebug  # the full local gate (all three modules' unit tests)
+./gradlew :app:connectedDebugAndroidTest   # instrumented (SQLCipher/Keystore), emulator running
+./gradlew :app:createDebugUnitTestCoverageReport   # JaCoCo for :app; :domain/:api via jacocoTestReport
 ```
+
+CI (`.github/workflows/ci.yml`, push to `main` / PRs) runs wrapper validation, `:domain:test
+:api:test`, `:app:lintDebug` and `:app:assembleDebug`. It does **not** run `:app`'s unit tests or the
+instrumented tests — run those locally. Without the `SPEC_REPO` variable + `SPEC_REPO_TOKEN` secret
+it skips `:api:test` (the drift check) with a warning annotation.
 
 `:api:test` includes the **OpenAPI drift check**, which reads `../passlify-spec/openapi.json`
 directly. It needs the repos side by side (the documented workspace layout); set
@@ -146,15 +159,13 @@ not in a release APK at all (checked by searching the release dex, SEC-G-04).
 ## Release signing
 
 `assembleRelease` signs only when a keystore is configured; otherwise it builds an unsigned APK.
-Nothing secret is in this repo. Four values, from `~/.gradle/gradle.properties` (never the repo's
-`gradle.properties`) or the environment:
-
-| Name | What |
-|---|---|
-| `GATE_KEYSTORE_FILE` | absolute path to the `.jks` |
-| `GATE_KEYSTORE_PASSWORD` | the keystore password |
-| `GATE_KEY_ALIAS` | the key alias, e.g. `passlify-gate` |
-| `GATE_KEY_PASSWORD` | the key password (defaults to the keystore password) |
+Nothing secret is in this repo. **The real release keystore does not exist yet — creating and
+backing it up is an owner task before the first release.** Signing reads four values
+(`GATE_KEYSTORE_FILE`, `GATE_KEYSTORE_PASSWORD`, `GATE_KEY_ALIAS`, `GATE_KEY_PASSWORD`) from
+`~/.gradle/gradle.properties` (never the repo's `gradle.properties`) or the environment. What each
+one means, with the other build properties (`gateServerUrl`, `gateCodeHosts`, `gateApiPins`,
+`gateApiPinsExpire`), is in the canonical reference:
+[`ENVIRONMENT_VARIABLES.md` §9](../passlify-spec/architecture/ENVIRONMENT_VARIABLES.md#9-gate-app-passlify-gate-app-gradle-properties-at-build-time).
 
 Create the upload/signing key **once**, outside any repo:
 
@@ -199,6 +210,15 @@ $ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs app/build/output
   and its last use.
 - **Gate-code QR hosts.** The code screen's camera accepts `https://passlify.com/gate/<code>`,
   `www.passlify.com`, hosts added with `-PgateCodeHosts=a.example,b.example`, and the bare code.
+- **Lost database key.** If the Keystore can no longer unwrap the event database's key (or the key
+  does not open the file), the app deletes the unreadable database and starts clean rather than crash
+  at the door. Anything in it, including unsynced scans, is gone; the phone needs a new gate code
+  (`storage/GateStorage.kt`, covered by an instrumented test).
+- **Logs carry no ticket or attendee data** — only counts, versions and error classes. There is no
+  crash reporter and no analytics SDK.
+
+All build properties (`-PgateServerUrl`, `-PgateApiPins`, `-PgateApiPinsExpire`, `-PgateCodeHosts`):
+[`ENVIRONMENT_VARIABLES.md` §9](../passlify-spec/architecture/ENVIRONMENT_VARIABLES.md#9-gate-app-passlify-gate-app-gradle-properties-at-build-time).
 
 ### Test on a real phone
 
@@ -334,6 +354,6 @@ Kit artifacts cover this app's internals and link to the contract rather than re
 | First gate on `ALREADY_USED` (DEP-030) | `TicketInfo.firstUsedGate` | live |
 | Resolve by code (DEP-032) | `GET /events/by-code/{code}` | live · used only by the debug JWT path |
 | Keycloak native client (DEP-031) | — | **superseded** by gate codes |
-| Un-check-in (DEP-029) | — | proposed |
+| Un-check-in (DEP-029) | — | proposed, needs `Q-020` |
 
 The five device endpoints accept the gate token (and still a Keycloak JWT, which the debug fallback uses). Detail: [`GATE_APP_INTEGRATION.md`](../passlify-spec/domains/scanning/GATE_APP_INTEGRATION.md).
