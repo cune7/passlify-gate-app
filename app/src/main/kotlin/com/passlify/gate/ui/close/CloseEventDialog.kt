@@ -1,5 +1,7 @@
 package com.passlify.gate.ui.close
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -53,16 +55,25 @@ fun CloseEventDialog(
     sync: SyncState,
     online: Boolean,
     onSyncNow: () -> Unit,
+    /** Read the stored queue again (RV3-F5). */
+    onReload: () -> Unit,
     onConfirm: () -> Unit,
+    /** Close after the operator confirmed deleting the pending scans (OFF-CR-20). */
+    onConfirmDiscard: () -> Unit,
+    /** Close although the stored queue could never be read — confirmed, offered only then (RVF-F30). */
+    onConfirmUnread: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var discarding by remember { mutableStateOf(false) }
+    var closingUnread by remember { mutableStateOf(false) }
     val blocked = sync.pending > 0
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(PasslifyColors.Surface)
-                .border(1.dp, PasslifyColors.Border, RoundedCornerShape(24.dp)).padding(22.dp),
+                .border(1.dp, PasslifyColors.Border, RoundedCornerShape(24.dp))
+                // The long unread / discard warnings must not push the confirm button off a small screen (VER-CR-23).
+                .verticalScroll(rememberScrollState()).padding(22.dp),
         ) {
             val (icon, tint) = when {
                 discarding -> Icons.Rounded.DeleteForever to PasslifyColors.Danger
@@ -78,11 +89,35 @@ fun CloseEventDialog(
             Text(stringResource(R.string.close_event_body), style = MaterialTheme.typography.bodyMedium, color = PasslifyColors.Text3)
 
             when {
+                // The stored queue couldn't be read yet: the count could be wrong — never offer a close.
+                !sync.loaded && closingUnread && sync.canCloseUnread -> {
+                    Spacer(Modifier.height(16.dp))
+                    // At least what is remembered on disk and what this session queued in memory (OFF-CR-21).
+                    Warning(unreadWarning(unreadCount(sync.unsyncedHint, sync.pending)), PasslifyColors.Danger)
+                    Spacer(Modifier.height(20.dp))
+                    PrimaryButton(stringResource(R.string.close_unread_confirm), onConfirmUnread, container = PasslifyColors.Danger)
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(stringResource(R.string.close_event_cancel), { closingUnread = false }, Modifier.fillMaxWidth())
+                }
+                !sync.loaded -> {
+                    Spacer(Modifier.height(16.dp))
+                    Warning(stringResource(R.string.close_event_not_loaded), PasslifyColors.Warning)
+                    Spacer(Modifier.height(20.dp))
+                    PrimaryButton(stringResource(R.string.storage_retry), onReload, icon = Icons.Rounded.Sync)
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(stringResource(R.string.close_event_cancel), onDismiss, Modifier.fillMaxWidth())
+                    if (sync.canCloseUnread) {
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(onClick = { closingUnread = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.close_unread), color = PasslifyColors.Danger, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
                 discarding -> {
                     Spacer(Modifier.height(16.dp))
                     Warning(pluralStringResource(R.plurals.close_event_discard_body, sync.pending, sync.pending), PasslifyColors.Danger)
                     Spacer(Modifier.height(20.dp))
-                    PrimaryButton(stringResource(R.string.close_event_discard_confirm), onConfirm, container = PasslifyColors.Danger)
+                    PrimaryButton(stringResource(R.string.close_event_discard_confirm), onConfirmDiscard, container = PasslifyColors.Danger)
                     Spacer(Modifier.height(10.dp))
                     SecondaryButton(stringResource(R.string.close_event_cancel), onDismiss, Modifier.fillMaxWidth())
                 }
@@ -116,6 +151,15 @@ fun CloseEventDialog(
         }
     }
 }
+
+/** "This deletes everything … including at least N scans …" — the count is the last one remembered. */
+/** The count the close-anyway warning names: at least what is remembered on disk and what memory holds. */
+internal fun unreadCount(hint: Int?, pending: Int): Int? = maxOf(hint ?: 0, pending).takeIf { it > 0 }
+
+@Composable
+internal fun unreadWarning(count: Int?): String =
+    count?.let { pluralStringResource(R.plurals.close_unread_warning, it, it) }
+        ?: stringResource(R.string.close_unread_warning_unknown)
 
 @Composable
 private fun Warning(text: String, tint: androidx.compose.ui.graphics.Color) {

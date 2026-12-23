@@ -17,6 +17,7 @@ import com.passlify.gate.domain.GateCredential
 import com.passlify.gate.domain.GateEvent
 import com.passlify.gate.domain.GateGrant
 import com.passlify.gate.domain.ManifestEntry
+import com.passlify.gate.domain.ManifestHasher
 import com.passlify.gate.domain.RedeemError
 import com.passlify.gate.domain.TicketStatus
 import java.time.Instant
@@ -32,7 +33,16 @@ data class ManifestSnapshot(
     /** [ManifestEntry.id] is the entry hash. */
     val entries: List<ManifestEntry>,
     val removed: List<String>,
+    /**
+     * The event's ticket types as of this download — always the full current list, also on a delta.
+     * Their entry window and name are re-applied to every entry already held (CR-70): a delta carries
+     * only the entries that changed, so without this a type edited mid-event kept its old window offline.
+     */
+    val ticketTypes: List<ManifestTicketType> = emptyList(),
 )
+
+/** A ticket type's fields that every one of its entries copies. */
+data class ManifestTicketType(val id: String, val name: String, val validFrom: Instant?, val validUntil: Instant?)
 
 object ManifestMapper {
 
@@ -40,7 +50,9 @@ object ManifestMapper {
     fun toSnapshot(dto: ScanManifestResponseDto): ManifestSnapshot? {
         val eventId = dto.eventId ?: return null
         val version = dto.version ?: return null
-        val salt = dto.salt?.takeIf { it.isNotBlank() } ?: return null
+        // Every entry hash depends on the salt: one we can't decode is no manifest at all (CR-68) —
+        // refuse it here, before anything is written, rather than crash on it later.
+        val salt = dto.salt?.takeIf { it.isNotBlank() && ManifestHasher.isWireSalt(it) } ?: return null
         val types = dto.ticketTypes.orEmpty().filter { it.id != null }.associateBy { it.id!! }
         val entries = dto.entries.orEmpty().mapNotNull { e -> e.toDomain(types) }
         return ManifestSnapshot(
@@ -52,6 +64,9 @@ object ManifestMapper {
             salt = salt,
             entries = entries,
             removed = dto.removed.orEmpty(),
+            ticketTypes = types.values.map { t ->
+                ManifestTicketType(id = t.id!!, name = t.name ?: "—", validFrom = t.validFrom.toInstantOrNull(), validUntil = t.validUntil.toInstantOrNull())
+            },
         )
     }
 

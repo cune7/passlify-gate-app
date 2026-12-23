@@ -1,5 +1,8 @@
 package com.passlify.gate.ui.access
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -13,8 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,7 +63,16 @@ fun AccessLostScreen(
     event: GateEvent,
     reason: AccessLoss,
     unsynced: List<ScanRecord>,
+    /** The stored queue was read; until then [unsynced] may be incomplete and closing is not offered. */
+    queueLoaded: Boolean,
+    /** The queue stayed unreadable: a confirmed close anyway is offered (RVF-F30). */
+    canCloseUnread: Boolean,
+    unsyncedHint: Int?,
+    onReload: () -> Unit,
     onClose: () -> Unit,
+    /** Close after the operator confirmed deleting the listed unsynced scans (OFF-CR-20). */
+    onCloseDiscard: () -> Unit,
+    onCloseUnread: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -70,7 +82,12 @@ fun AccessLostScreen(
         AccessLoss.INVALID -> Triple(Icons.Rounded.LinkOff, R.string.lost_invalid_title, R.string.lost_invalid_body)
     }
 
-    Column(modifier.fillMaxSize().background(PasslifyColors.Background).safeDrawingPadding().padding(horizontal = 22.dp)) {
+    // Scrolls like StorageUnavailableScreen: the confirm button must stay reachable on a small phone at a
+    // large font, or the event could never be closed (VER-CR-23).
+    Column(
+        modifier.fillMaxSize().background(PasslifyColors.Background).safeDrawingPadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+    ) {
         Spacer(Modifier.height(36.dp))
         Box(Modifier.size(64.dp).clip(CircleShape).background(PasslifyColors.DangerSoft), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = PasslifyColors.Danger, modifier = Modifier.size(32.dp))
@@ -83,9 +100,12 @@ fun AccessLostScreen(
         Text(stringResource(body), style = MaterialTheme.typography.bodyLarge, color = PasslifyColors.Text2)
         Spacer(Modifier.height(20.dp))
 
-        if (unsynced.isEmpty()) {
+        if (!queueLoaded) {
+            Banner(Icons.Rounded.CloudOff, stringResource(R.string.close_event_not_loaded), PasslifyColors.Warning)
+            Spacer(Modifier.height(24.dp))
+        } else if (unsynced.isEmpty()) {
             Banner(Icons.Rounded.CloudDone, stringResource(R.string.lost_all_synced), PasslifyColors.Success)
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(24.dp))
         } else {
             Banner(
                 Icons.Rounded.CloudOff,
@@ -93,19 +113,33 @@ fun AccessLostScreen(
                 PasslifyColors.Warning,
             )
             Spacer(Modifier.height(10.dp))
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            // Every unsynced row stays reachable — they are the names to hand over — in a lazy list of bounded
+            // height inside the scrolling screen: only the visible rows are composed (OFF-CR-16).
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = UNSYNCED_LIST_MAX)) {
                 items(unsynced, key = { it.id }) { UnsyncedRow(it) }
             }
         }
 
         Spacer(Modifier.height(12.dp))
-        if (confirming && unsynced.isNotEmpty()) {
+        if (!queueLoaded && confirming && canCloseUnread) {
+            Text(com.passlify.gate.ui.close.unreadWarning(com.passlify.gate.ui.close.unreadCount(unsyncedHint, unsynced.size)), style = MaterialTheme.typography.bodySmall, color = PasslifyColors.Danger)
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(stringResource(R.string.close_unread_confirm), onCloseUnread, container = PasslifyColors.Danger)
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton(stringResource(R.string.close_event_cancel_short), { confirming = false }, Modifier.fillMaxWidth())
+        } else if (!queueLoaded) {
+            PrimaryButton(stringResource(R.string.storage_retry), onReload)
+            if (canCloseUnread) {
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton(stringResource(R.string.close_unread), { confirming = true }, Modifier.fillMaxWidth())
+            }
+        } else if (confirming && unsynced.isNotEmpty()) {
             Text(
                 pluralStringResource(R.plurals.lost_close_warning, unsynced.size, unsynced.size),
                 style = MaterialTheme.typography.bodySmall, color = PasslifyColors.Danger,
             )
             Spacer(Modifier.height(10.dp))
-            PrimaryButton(stringResource(R.string.lost_close_confirm), onClose, container = PasslifyColors.Danger)
+            PrimaryButton(stringResource(R.string.lost_close_confirm), onCloseDiscard, container = PasslifyColors.Danger)
             Spacer(Modifier.height(8.dp))
             SecondaryButton(stringResource(R.string.close_event_cancel_short), { confirming = false }, Modifier.fillMaxWidth())
         } else {
@@ -139,3 +173,6 @@ private fun UnsyncedRow(r: ScanRecord) {
         }
     }
 }
+
+/** The unsynced list's height inside the scrolling screen: it scrolls on its own beyond this. */
+private val UNSYNCED_LIST_MAX = 360.dp

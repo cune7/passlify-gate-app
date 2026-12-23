@@ -1,5 +1,6 @@
 package com.passlify.gate.ui
 
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +23,7 @@ import com.passlify.gate.ui.access.AccessLostScreen
 import com.passlify.gate.ui.activity.ActivityScreen
 import com.passlify.gate.ui.close.CloseEventDialog
 import com.passlify.gate.ui.code.GateCodeScreen
+import com.passlify.gate.ui.storage.StorageUnavailableScreen
 import com.passlify.gate.ui.event.GateSetupScreen
 import com.passlify.gate.ui.lock.ScreenLockRequiredScreen
 import com.passlify.gate.ui.roster.RosterScreen
@@ -67,13 +69,29 @@ fun GateApp(viewModel: GateAppViewModel = hiltViewModel()) {
             GateCodeScreen(demo = viewModel.demo)
         }
 
+        // The event's data is here but can't be opened: block — no code screen over it (RV2-F01).
+        // A blocking state, not a sixth screen: covered by the CR-83 exception proposed in
+        // GATE_APP_SPEC §9 (owner approval pending, Q-034) — RV3-F8.
+        is GateSession.StorageUnavailable -> StorageUnavailableScreen(
+            state = current,
+            onRetry = viewModel::retryStorage,
+            onStartClean = viewModel::startClean,
+        )
+
         is GateSession.AccessLost -> {
             val records by viewModel.records.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) { viewModel.reloadQueue() }
             AccessLostScreen(
                 event = current.event,
                 reason = current.reason,
                 unsynced = records.filter { it.sync == com.passlify.gate.scan.SyncStatus.PENDING },
-                onClose = viewModel::closeEvent,
+                queueLoaded = sync.loaded,
+                canCloseUnread = sync.canCloseUnread,
+                unsyncedHint = sync.unsyncedHint,
+                onReload = { viewModel.reloadQueue(byOperator = true) },
+                onClose = { viewModel.closeEvent() },
+                onCloseDiscard = { viewModel.closeEvent(discardConfirmed = true) },
+                onCloseUnread = { viewModel.closeEvent(anyway = true) },
             )
         }
 
@@ -110,11 +128,15 @@ fun GateApp(viewModel: GateAppViewModel = hiltViewModel()) {
     }
 
     if (closing && session is GateSession.Open) {
+        LaunchedEffect(Unit) { viewModel.reloadQueue() }
         CloseEventDialog(
             sync = sync,
             online = online,
             onSyncNow = viewModel::syncNow,
-            onConfirm = viewModel::closeEvent,
+            onReload = { viewModel.reloadQueue(byOperator = true) },
+            onConfirmUnread = { viewModel.closeEvent(anyway = true) },
+            onConfirm = { viewModel.closeEvent() },
+            onConfirmDiscard = { viewModel.closeEvent(discardConfirmed = true) },
             onDismiss = { viewModel.navigator.closing.value = false },
         )
     }
@@ -122,11 +144,11 @@ fun GateApp(viewModel: GateAppViewModel = hiltViewModel()) {
 
 /**
  * Spec §5.4/§8: no event opens — or stays on screen — on a phone without a screen lock. Access lost is
- * exempt: it only lists unsynced scans for hand-over and can close. The debug build's in-memory demo
- * night (fake names) is exempt too.
+ * exempt: it only lists unsynced scans for hand-over and can close; so is storage unavailable, which shows
+ * no event data at all. The debug build's in-memory demo night (fake names) is exempt too.
  */
 internal fun screenLockRequired(secure: Boolean, demoMode: Boolean, session: GateSession): Boolean =
-    !secure && !demoMode && session !is GateSession.AccessLost
+    !secure && !demoMode && session !is GateSession.AccessLost && session !is GateSession.StorageUnavailable
 
 @HiltViewModel
 class GateAppViewModel @Inject constructor(
@@ -143,8 +165,17 @@ class GateAppViewModel @Inject constructor(
 
     val lockSecure: StateFlow<Boolean> = deviceLock.secure
 
+    /** Where storage is opened and the queue read — never the main thread (LAST-F21). Tests swap it. */
+    @androidx.annotation.VisibleForTesting
+    internal var io: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO
+
     fun onForeground() {
         deviceLock.refresh()
+        // Storage that couldn't be opened may open now (VER-CR-21); an automatic retry, not the operator's,
+        // and off the main thread (LAST-F21).
+        if (sessionStore.state.value is GateSession.StorageUnavailable) {
+            appScope.launch(io) { sessionStore.retryStorage(byOperator = false) }
+        }
         sessionStore.purgeIfAbandoned()
     }
 
@@ -160,15 +191,48 @@ class GateAppViewModel @Inject constructor(
 
     fun syncNow() = syncEngine.syncNow()
 
+    /** The operator's "Try again": opens the database on [io], and the state says how it went (LAST-F21). */
+    fun retryStorage() {
+        // One retry at a time: a double tap must not count as two failed attempts (OFF-CR-22).
+        if (retryJob?.isActive == true) return
+        retryJob = appScope.launch(io) { sessionStore.retryStorage() }
+    }
+
+    private var retryJob: kotlinx.coroutines.Job? = null
+
+    /** Read the stored queue now (the close dialog and access lost need a complete count), on [io]. */
+    fun reloadQueue(byOperator: Boolean = false) {
+        appScope.launch(io) { syncEngine.reload(byOperator) }
+    }
+
+    fun startClean() {
+        navigator.reset()
+        sessionStore.startClean()
+    }
+
     /**
      * Ends the device's session server-side (`POST /gate/close` — best effort, in the background)
      * and wipes everything local **now**. The code can never be redeemed again; the next start asks
-     * for a new one.
+     * for a new one. [anyway]: the operator confirmed closing although the stored queue could never be
+     * read — offered only after repeated failures ([SyncState.canCloseUnread]), so the phone is never
+     * stuck (RVF-F30). [discardConfirmed]: the operator confirmed deleting the pending scans by count / name.
      */
-    fun closeEvent() {
-        val credential = sessionStore.credential.takeIf { sessionStore.state.value is GateSession.Open }
-        appScope.launch { access.close(credential) }
-        navigator.reset()
-        sessionStore.close()
+    fun closeEvent(anyway: Boolean = false, discardConfirmed: Boolean = false) {
+        appScope.launch {
+            // The queue is read off the main thread (LAST-F21).
+            val readable = withContext(io) { syncEngine.reload(byOperator = true) }
+            // Until the stored queue was read, "nothing pending" may be wrong: never wipe unread scans (RV3-F5).
+            if (!readable && !(anyway && syncEngine.state.value.canCloseUnread)) return@launch
+            // "Close anyway" was meant for a queue that can't be read. If it just became readable, stop: the
+            // dialog / access-lost screen re-render with the real count — sync first, or discard by name (LAST-F18).
+            if (readable && anyway) return@launch
+            // Something got queued after the dialog said "nothing pending": only a confirmed discard may
+            // delete it (OFF-CR-20).
+            if (readable && syncEngine.state.value.pending > 0 && !discardConfirmed) return@launch
+            val credential = sessionStore.credential.takeIf { sessionStore.state.value is GateSession.Open }
+            appScope.launch { access.close(credential) }
+            navigator.reset()
+            sessionStore.close()
+        }
     }
 }

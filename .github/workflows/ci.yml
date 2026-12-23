@@ -62,14 +62,15 @@ jobs:
         working-directory: passlify-gate-app
         run: ./gradlew :domain:test :api:test --no-daemon
 
-      # Without the contract we can still test the domain, but NOT the drift check.
+      # Without the contract every :domain and :api test still runs — only the drift check
+      # (OpenApiContractTest, which fails loudly without the contract) is left out (CR-84).
       # Say so loudly rather than reporting a green build that checked less than it looks.
-      - name: Unit tests (:domain only — contract unavailable)
+      - name: Unit tests (:domain, :api without the drift check — contract unavailable)
         if: vars.SPEC_REPO == ''
         working-directory: passlify-gate-app
         run: |
-          echo "::warning title=OpenAPI drift check skipped::SPEC_REPO is not set, so passlify-spec was not checked out and :api:test (the contract drift check) did NOT run. Set the SPEC_REPO repo variable and the SPEC_REPO_TOKEN secret to enable it."
-          ./gradlew :domain:test --no-daemon
+          echo "::warning title=OpenAPI drift check skipped::SPEC_REPO is not set, so passlify-spec was not checked out and the contract drift check (OpenApiContractTest) did NOT run. The other :api tests did. Set the SPEC_REPO repo variable and the SPEC_REPO_TOKEN secret to enable it."
+          ./gradlew :domain:test :api:test -PskipContractCheck --no-daemon
 
       # The :app JVM tests: scanner/sync view models, the offline queue, storage rules, background
       # sync, crash scrubbing, Serbian resources (debug variant: it also holds the demo-night tests).

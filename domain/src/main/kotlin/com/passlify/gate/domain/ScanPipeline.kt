@@ -84,6 +84,16 @@ class ScanPipeline(
         ScanOutcome.Failed(e)
     }
 
+    /**
+     * The verdict for a [ScanOutcome.NeedsServer] scan is on screen now (server answer, offline
+     * fallback, can't verify or failed). Its badge's dedup window and the cooldown restart here — the
+     * gate slot was released before the server was asked (CR-66).
+     */
+    fun settled(token: QrToken) = gate.settle(token.raw)
+
+    /** A held verdict was dismissed; [scanned] may still be in frame (RV2-F15). */
+    fun resumed(scanned: String) = gate.touch(scanned)
+
     private fun resolve(
         scanned: String?,
         eventId: String,

@@ -59,6 +59,8 @@ object AppModule {
     fun okHttp(config: ServerConfig): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(Duration.ofSeconds(5))
         .readTimeout(Duration.ofSeconds(30))
+        // Safe for the reads and the idempotent batch (clientScanId). The non-idempotent POSTs — /scan,
+        // /gate/redeem, /gate/close — opt out per call (GateApiClient, CR-76 / RV2-F09).
         .retryOnConnectionFailure(true)
         .apply { pinner(config)?.let(::certificatePinner) }
         .build()
@@ -86,7 +88,8 @@ object AppModule {
             http = http,
             baseUrl = { config.baseUrl },
             credential = { session.get().credential },
-            userAgent = identity.userAgent,
+            // Read per request: a rename on the code screen applies at once (CR-88).
+            userAgent = { identity.userAgent },
             onAccessLost = { reason -> main.post { session.get().accessLost(reason) } },
         )
     }

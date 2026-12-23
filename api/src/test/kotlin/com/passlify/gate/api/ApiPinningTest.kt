@@ -14,7 +14,7 @@ class ApiPinningTest {
     fun `pins the API host with every configured root`() {
         val p = ApiPinning.pinner("https://api.passlify.com", ApiPinning.DEFAULT_PINS, LocalDate.parse("2027-12-31"), today)
         p shouldNotBe null
-        p!!.pins shouldHaveSize 4
+        p!!.pins shouldHaveSize 6
         p.pins.all { it.pattern == "api.passlify.com" } shouldBe true
     }
 
@@ -24,7 +24,7 @@ class ApiPinningTest {
         // production serves, so overriding the host never needs new pins unless the CA changes.
         val p = ApiPinning.pinner("https://api.staging.example.com", ApiPinning.DEFAULT_PINS, LocalDate.parse("2027-12-31"), today)
         p!!.pins.map { it.pattern }.toSet() shouldBe setOf("api.staging.example.com")
-        p.pins shouldHaveSize 4
+        p.pins shouldHaveSize 6
     }
 
     @Test
@@ -46,5 +46,14 @@ class ApiPinningTest {
         p.pins.single().hash.base64() shouldBe "C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M="
         ApiPinning.parseDate("2027-12-31") shouldBe LocalDate.parse("2027-12-31")
         ApiPinning.parseDate("") shouldBe null
+    }
+
+    @Test
+    fun `CR-77 the Let's Encrypt Gen Y roots are pinned, so a chain the phone ends at Root YE or YR still matches`() {
+        // SHA-256 of the SubjectPublicKeyInfo of ISRG "Root YE" / "Root YR", computed from
+        // https://letsencrypt.org/certs/gen-y/root-ye.der and root-yr.der and cross-checked against crt.sh
+        // (SHA-256(SubjectPublicKeyInfo) b0292ae5… and 7e4e8838…). A cross-signed copy carries the same key.
+        ApiPinning.DEFAULT_PINS.contains("sha256/sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=") shouldBe true // Root YE
+        ApiPinning.DEFAULT_PINS.contains("sha256/fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=") shouldBe true // Root YR
     }
 }

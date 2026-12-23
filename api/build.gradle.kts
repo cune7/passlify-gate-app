@@ -28,11 +28,20 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    // The drift check reads the contract directly. Declare it as an input, or Gradle calls the test
-    // task up to date when only openapi.json changed — and the check silently never re-runs.
-    val contract = System.getenv("PASSLIFY_OPENAPI")?.let(::file) ?: rootProject.file("../passlify-spec/openapi.json")
-    inputs.file(contract).withPropertyName("openapiContract").optional()
-    environment("PASSLIFY_OPENAPI", contract.absolutePath)
+    // `-PskipContractCheck`: no passlify-spec checkout (CI without SPEC_REPO). Every other :api test —
+    // mappers, header folding, pinning, DTO wire round-trips, the client — still runs; only the drift
+    // check, which fails loudly without the contract, is left out (CR-84).
+    // `-PskipContractCheck` or `=true` skips; `=false` (or absent) runs the drift check (RV2-F10).
+    val skipContractCheck = providers.gradleProperty("skipContractCheck").map { it.isEmpty() || it.toBoolean() }.getOrElse(false)
+    if (skipContractCheck) {
+        filter { excludeTestsMatching("com.passlify.gate.api.OpenApiContractTest") }
+    } else {
+        // The drift check reads the contract directly. Declare it as an input, or Gradle calls the test
+        // task up to date when only openapi.json changed — and the check silently never re-runs.
+        val contract = System.getenv("PASSLIFY_OPENAPI")?.let(::file) ?: rootProject.file("../passlify-spec/openapi.json")
+        inputs.file(contract).withPropertyName("openapiContract").optional()
+        environment("PASSLIFY_OPENAPI", contract.absolutePath)
+    }
 }
 
 // Coverage (TST-46): `./gradlew :api:jacocoTestReport` → build/reports/jacoco/test/{html,jacocoTestReport.xml,.csv}.

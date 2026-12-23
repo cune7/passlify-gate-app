@@ -102,8 +102,12 @@ backend's exact manifest hash. A mismatch there makes every offline scan silentl
 
 ### IX. Repository boundaries are absolute
 
-This repo is writable; the other four are read-only. One commit never spans two repos. Work goes
-directly on `main` — no feature branches unless the user explicitly asks.
+This repo is writable; the other four are read-only. One commit or PR never spans two repos.
+
+Nothing is committed to `main`. Every change follows
+`../passlify-spec/coordination/CHANGE_PROCESS.md`: spec in `passlify-spec` → this repo's Spec Kit
+cycle (specify → clarify → plan → tasks → analyze → implement) → a feature branch →
+`/wiser-code-review:review` PASS → CI (`build`) green → pull request → **the owner merges**.
 
 `../passlify-spec/openapi.json` and the domain specs are never edited here. When the backend must
 change, record a `DEP-###` in `CROSS_PROJECT_DEPENDENCIES.md`, append a line to `HANDOFF_LOG.md`, and
@@ -144,8 +148,11 @@ case only with the reason recorded at the call site; silent exceptions are not p
 Every plan and task must be checkable against these principles. "Built" and "verified against a
 running backend" are different claims — always say which one you have.
 
-**Version**: 1.1.0 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-09-15
+**Version**: 1.2.0 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-12-21
 
 *(1.1.0 — Principle V revised: the manifest now carries a full attendee roster, so the PII guarantee
 moved from "names only for personalized types" to "bounded lifetime + wipe on close + no export".
 Added V-a, the five-screen scope limit.)*
+
+*(1.2.0 — Principle IX: the "work directly on `main`" rule is replaced by the owner's change process of
+2026-12-21 — feature branch, Wiser review, CI, PR, owner merges (ADR-0011).)*

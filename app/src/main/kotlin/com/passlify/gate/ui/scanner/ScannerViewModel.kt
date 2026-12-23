@@ -1,8 +1,8 @@
 package com.passlify.gate.ui.scanner
 
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.passlify.gate.domain.DenyReason
 import com.passlify.gate.domain.QrToken
 import com.passlify.gate.domain.Roster
 import com.passlify.gate.domain.ScanGate
@@ -12,6 +12,7 @@ import com.passlify.gate.domain.ScanRecorder
 import com.passlify.gate.domain.TicketManifest
 import com.passlify.gate.domain.Verdict
 import com.passlify.gate.platform.feedback.ScanFeedback
+import com.passlify.gate.scan.ManifestSync
 import com.passlify.gate.scan.ScanJournal
 import com.passlify.gate.scan.ScanRecord
 import com.passlify.gate.scan.ScanServer
@@ -26,6 +27,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Drives the scanner screen.
@@ -50,6 +55,7 @@ class ScannerViewModel @Inject constructor(
     private val server: ScanServer,
     private val recorder: ScanRecorder,
     private val manifest: TicketManifest,
+    private val manifestSync: ManifestSync,
     private val journal: ScanJournal,
     private val sync: SyncEngine,
     private val connectivity: Connectivity,
@@ -71,11 +77,23 @@ class ScannerViewModel @Inject constructor(
 
     private var dismissJob: Job? = null
 
+    /** Where the roster counters are rebuilt. Tests swap in their scheduler. */
+    @VisibleForTesting
+    internal var background: CoroutineDispatcher = Dispatchers.Default
+
+    /** The scanned string whose verdict is on screen. */
+    private var onScreen: String? = null
+
     /** A server round-trip is in flight. One badge, one scan — nothing else starts meanwhile. */
     private var inFlight = false
 
+    /** The roster rebuild in flight; a newer one replaces it. */
+    private var recountJob: Job? = null
+
     init {
-        recount()
+        // The counters follow every manifest change — a download that finishes after the scanner opened
+        // (DEGRADED 0/0 otherwise), a delta, a wipe (CR-79). A StateFlow: this also counts once at start.
+        viewModelScope.launch { manifestSync.state.collect { recount() } }
         viewModelScope.launch {
             demo.injected.filterNotNull().collect { scan ->
                 demo.injected.value = null
@@ -99,7 +117,9 @@ class ScannerViewModel @Inject constructor(
         if (inFlight) return
         val online = connectivity.online.value
 
-        when (val outcome = pipeline.submit(raw, active.event.id, active.gate, online = online)) {
+        val outcome = pipeline.submit(raw, active.event.id, active.gate, online = online)
+        if (outcome !is ScanOutcome.Ignored) onScreen = raw
+        when (outcome) {
             is ScanOutcome.Decided -> present(outcome.verdict, active.gate, outcome.scanId)
             is ScanOutcome.NeedsServer ->
                 if (online) askServer(outcome.token, active) else cantVerify(active.gate)
@@ -115,7 +135,15 @@ class ScannerViewModel @Inject constructor(
         _state.update { it.copy(checking = true) }
         viewModelScope.launch {
             try {
-                when (val answer = server.scan(token, active.event.id, active.gate)) {
+                val answer = server.scan(token, active.event.id, active.gate)
+                // Closed (or another event) while we waited: its data is wiped and nothing about this scan
+                // may be written back or shown (CR-67). Access lost while we waited: a server verdict still
+                // stands — online wins, the server already recorded it — but there is no offline fallback,
+                // because this phone may no longer admit anyone on its own (RV3-F4, VER-CR-22).
+                val now = sessionStore.state.value
+                if (eventIdOf(now) != active.event.id) return@launch
+                val mayDecideOffline = now is GateSession.Open
+                when (answer) {
                     // A denial is a verdict, not an error — it is shown exactly like a local one.
                     is ServerAnswer.Answered -> {
                         if (answer.verdict is Verdict.Allowed) {
@@ -124,7 +152,7 @@ class ScannerViewModel @Inject constructor(
                         present(answer.verdict, active.gate)
                     }
                     // Transport failure → the offline path. Never rendered as a refusal.
-                    ServerAnswer.Unreachable -> when (val o = pipeline.decideOffline(token, active.event.id, active.gate)) {
+                    ServerAnswer.Unreachable -> if (!mayDecideOffline) Unit else when (val o = pipeline.decideOffline(token, active.event.id, active.gate)) {
                         is ScanOutcome.Decided -> present(o.verdict, active.gate, o.scanId)
                         is ScanOutcome.NeedsServer -> cantVerify(active.gate)
                         is ScanOutcome.Failed -> failed(active.gate)
@@ -135,6 +163,9 @@ class ScannerViewModel @Inject constructor(
                     ServerAnswer.AccessLost -> Unit
                 }
             } finally {
+                // Whatever is on screen now was decided seconds after the gate released this scan: the
+                // badge still in frame must not be read again when the overlay clears (CR-66).
+                pipeline.settled(token)
                 inFlight = false
                 _state.update { it.copy(checking = false) }
             }
@@ -146,26 +177,36 @@ class ScannerViewModel @Inject constructor(
         // logging with the same id fills in that queue row's display fields rather than adding one.
         journal.log(ScanRecord.of(scanId ?: UUID.randomUUID().toString(), verdict, Instant.now(), gate))
         feedback.signal(verdict)
-        recount()
+        // The verdict first; the counters are rebuilt off the main thread afterwards (CR-75).
         show(verdict = verdict)
+        recount()
     }
 
     private fun cantVerify(gate: String?) {
         journal.log(ScanRecord(UUID.randomUUID().toString(), Instant.now(), gate, ScanRecord.Kind.CANT_VERIFY))
-        feedback.signal(Verdict.Denied(DenyReason.NOT_FOUND))
+        feedback.signalProblem() // never the refusal buzz (CR-73)
         show(needsServer = true)
     }
 
     /** Something broke mid-scan, most importantly the durable record. Neither admit nor refusal. */
     private fun failed(gate: String?) {
         journal.log(ScanRecord(UUID.randomUUID().toString(), Instant.now(), gate, ScanRecord.Kind.FAILED))
-        feedback.signal(Verdict.Denied(DenyReason.NOT_FOUND))
+        feedback.signalProblem() // never the refusal buzz (CR-73)
         show(failed = true)
     }
 
+    /**
+     * Rebuilds the arrived/total counters from the whole manifest — O(n log n), and a table read after
+     * each download — so never on the main thread and never ahead of a verdict (CR-75).
+     */
     private fun recount() {
-        val view = Roster.build(manifest.all())
-        _state.update { it.copy(admitted = view.totalAdmitted, total = view.total) }
+        recountJob?.cancel()
+        recountJob = viewModelScope.launch {
+            val view = runCatching { withContext(background) { Roster.build(manifest.all()) } }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull() ?: return@launch
+            _state.update { it.copy(admitted = view.totalAdmitted, total = view.total) }
+        }
     }
 
     private fun show(verdict: Verdict? = null, needsServer: Boolean = false, failed: Boolean = false) {
@@ -190,6 +231,9 @@ class ScannerViewModel @Inject constructor(
 
     fun dismissVerdict() {
         dismissJob?.cancel()
+        // Decoding was paused for as long as the operator held the overlay — longer than the dedup
+        // window. The badge may still be in frame: it must not scan again (RV2-F15).
+        if (_state.value.held) onScreen?.let(pipeline::resumed)
         _state.update { it.copy(verdict = null, needsServer = false, failed = false, held = false) }
     }
 
@@ -203,6 +247,9 @@ class ScannerViewModel @Inject constructor(
 
     fun onCameraAvailability(available: Boolean) = _state.update { it.copy(cameraAvailable = available) }
 
+    /** Bind the camera again (screen resumed, or the operator tapped the no-camera hint). */
+    fun retryCamera() = _state.update { it.copy(cameraAvailable = true) }
+
     override fun onCleared() {
         dismissJob?.cancel()
     }
@@ -210,6 +257,12 @@ class ScannerViewModel @Inject constructor(
     private companion object {
         const val INJECT_SETTLE_MS = 350L
     }
+}
+
+private fun eventIdOf(s: GateSession): String? = when (s) {
+    is GateSession.Open -> s.event.id
+    is GateSession.AccessLost -> s.event.id
+    GateSession.None, is GateSession.StorageUnavailable -> null
 }
 
 /** Everything the scanner screen renders. */

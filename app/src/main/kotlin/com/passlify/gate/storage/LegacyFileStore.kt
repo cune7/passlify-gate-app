@@ -45,18 +45,19 @@ class LegacyFileStore @Inject constructor(@ApplicationContext context: Context) 
 
     fun writeText(name: String, text: String) = write(name, text.toByteArray(Charsets.UTF_8))
 
-    /** `null` when the file doesn't exist or can't be decrypted (e.g. the key was wiped). */
+    /**
+     * `null` when the file doesn't exist or can **never** be decrypted (the key was wiped) — only then is
+     * it deleted. Any other failure throws and the file stays for the next start (CR-13).
+     */
     @Synchronized
     fun read(name: String): ByteArray? {
         val f = File(dir, name)
         if (!f.isFile) return null
         return try {
-            val bytes = f.readBytes()
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
-            cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
+            open(f.readBytes(), ::key)
         } catch (e: Exception) {
-            Log.w(TAG, "unreadable $name — discarding", e)
+            if (!isUndecryptable(e)) throw e
+            Log.w(TAG, "undecryptable $name — discarding", e)
             f.delete()
             null
         }
@@ -95,6 +96,21 @@ class LegacyFileStore @Inject constructor(@ApplicationContext context: Context) 
     }
 
     companion object {
+        /**
+         * Only contents that can't be authenticated (a failed GCM tag — wrong key, a truncated or foreign
+         * file). Never a Keystore error of any kind: those keep the file and block until a retry (RV3-F2).
+         */
+        internal fun isUndecryptable(e: Throwable): Boolean = e is javax.crypto.AEADBadTagException
+
+        /** `iv(12) ‖ ciphertext+tag` → plaintext. */
+        internal fun open(bytes: ByteArray, key: () -> SecretKey): ByteArray {
+            // Shorter than its IV: never decryptable — the same rule as DatabaseKey (RV2-F08).
+            if (bytes.size <= IV_BYTES) throw javax.crypto.AEADBadTagException("${bytes.size} bytes — truncated")
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
+            return cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
+        }
+
         private const val TAG = "LegacyFileStore"
         private const val KEYSTORE = "AndroidKeyStore"
         private const val ALIAS = "passlify_gate_event_data"

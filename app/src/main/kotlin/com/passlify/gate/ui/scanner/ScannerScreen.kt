@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
@@ -110,6 +111,11 @@ fun ScannerScreen(
 
     // The roster may have admitted or the sync settled something while we were away.
     LaunchedEffect(Unit) { viewModel.refresh() }
+    // A bind that failed earlier is tried again whenever the scanner comes back (RVF-F31).
+    LifecycleResumeEffect(Unit) {
+        viewModel.retryCamera()
+        onPauseOrDispose { }
+    }
 
     Box(modifier = modifier.fillMaxSize().background(PasslifyColors.Background)) {
         CameraBackdrop()
@@ -125,7 +131,12 @@ fun ScannerScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            Reticle(state.checking, state.cameraAvailable, Modifier.align(Alignment.Center).offset(y = (-36).dp))
+            Reticle(
+                state.checking, state.cameraAvailable,
+                // Tapping the no-camera hint binds again (RVF-F31).
+                Modifier.align(Alignment.Center).offset(y = (-36).dp)
+                    .then(if (state.cameraAvailable) Modifier else Modifier.clickable(onClick = viewModel::retryCamera)),
+            )
         } else {
             CameraPermissionPrompt(
                 showRationale = cameraPermission.status.shouldShowRationale,

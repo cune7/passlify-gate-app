@@ -59,6 +59,29 @@ class ScanGate(
         cooldownUntil = clock.elapsedMs() + cooldownMs
     }
 
+    /**
+     * A verdict that was decided **after** [release] — an online answer that took the server a while —
+     * is on screen now: restart [scanned]'s dedup window and the cooldown from this moment, so the badge
+     * still in frame when the overlay clears isn't scanned a second time (CR-66). Other badges are
+     * unaffected once the cooldown ends.
+     */
+    fun settle(scanned: String) {
+        val token = scanned.trim()
+        if (token.isEmpty()) return
+        val now = clock.elapsedMs()
+        lastSeen[token] = now
+        cooldownUntil = maxOf(cooldownUntil, now + cooldownMs)
+    }
+
+    /**
+     * [scanned] is still in front of the camera as decoding resumes after a pause longer than the dedup
+     * window (a held overlay): restart its window now, without a new cooldown (RV2-F15).
+     */
+    fun touch(scanned: String) {
+        val token = scanned.trim()
+        if (token.isNotEmpty()) lastSeen[token] = clock.elapsedMs()
+    }
+
     /** True while the camera should skip decoding — the verdict overlay is up. */
     fun isCoolingDown(): Boolean = clock.elapsedMs() < cooldownUntil
 

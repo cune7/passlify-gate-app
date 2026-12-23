@@ -199,7 +199,7 @@ $ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs app/build/output
 ## Hardening notes (security review 2026-12-11)
 
 - **Certificate pinning** (`api/…/ApiPinning.kt`). Release builds pin the API host to the **root**
-  CAs production certificates can come from — ISRG Root X1/X2 (Let's Encrypt, Caddy's default) and
+  CAs production certificates can come from — ISRG Root X1/X2 and the Gen Y roots YE/YR (Let's Encrypt, Caddy's default) and
   USERTrust RSA/ECC (ZeroSSL, Caddy's fallback) — not to leaf or intermediate keys, which rotate on
   every renewal and on Let's Encrypt's own schedule. Pins switch themselves **off** after
   `API_PINS_EXPIRE` (default `2027-12-31`), so an app nobody updated degrades to ordinary

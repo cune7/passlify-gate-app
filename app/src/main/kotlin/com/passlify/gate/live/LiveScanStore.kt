@@ -1,5 +1,6 @@
 package com.passlify.gate.live
 
+import kotlinx.coroutines.withContext
 import android.util.Log
 import com.passlify.gate.api.ApiResult
 import com.passlify.gate.api.BatchMapper
@@ -27,8 +28,11 @@ import com.passlify.gate.session.SessionStore
 import com.passlify.gate.storage.GateStorage
 import com.passlify.gate.storage.ScanRow
 import java.time.Instant
+import java.util.concurrent.Callable
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +59,7 @@ import kotlinx.coroutines.launch
  * whole batch safely. An entry the server didn't store (`error`) stays queued. **Never blocks a scan.**
  */
 @Singleton
-class LiveScanStore @Inject constructor(
+class LiveScanStore internal constructor(
     private val api: GateApiClient,
     private val manifest: LiveTicketManifest,
     private val session: SessionStore,
@@ -65,7 +69,24 @@ class LiveScanStore @Inject constructor(
     private val storage: GateStorage,
     private val scope: AppScope,
     private val scheduler: SyncScheduler,
+    /**
+     * The IO dispatcher: the unsynced-count hint is written and a deferred queue read runs there. A constructor
+     * parameter so it is set before `init` (RVF-F35).
+     */
+    private val hintDispatcher: CoroutineDispatcher,
 ) : ScanRecorder, ScanJournal, SyncEngine {
+
+    @Inject constructor(
+        api: GateApiClient,
+        manifest: LiveTicketManifest,
+        session: SessionStore,
+        connectivity: Connectivity,
+        identity: DeviceIdentity,
+        clock: ServerClock,
+        storage: GateStorage,
+        scope: AppScope,
+        scheduler: SyncScheduler,
+    ) : this(api, manifest, session, connectivity, identity, clock, storage, scope, scheduler, Dispatchers.IO)
 
     private val lock = Any()
 
@@ -76,13 +97,25 @@ class LiveScanStore @Inject constructor(
     /** What sync needs and the log doesn't show: the token to resend, the hash for the overlay. */
     private val queue = HashMap<String, Queued>()
 
-    private val _state = MutableStateFlow(SyncState())
+    private val _state = MutableStateFlow(SyncState(loaded = false))
     override val state: StateFlow<SyncState> = _state.asStateFlow()
 
     @Volatile private var syncJob: Job? = null
 
+    /**
+     * Whether the stored log and queue are in memory. Not while storage is unavailable at start, nor after
+     * a failed read — then retried on the next session change, sync or tick (RV2-F03).
+     */
+    @Volatile private var loaded = false
+
     init {
-        load()
+        ensureLoaded()
+        // Storage that was unavailable at start became available (a retry): load the queue now, so it
+        // counts as pending, syncs, and guards the close.
+        scope.launch {
+            // The read runs on the IO dispatcher, never the main thread (LAST-F21).
+            session.state.collect { if (it is GateSession.Open || it is GateSession.AccessLost) withContext(hintDispatcher) { ensureLoaded() } }
+        }
         // Anything queued — at start (a process the OS restarted) or by a new offline admit — gets a
         // background upload request, so it leaves the phone even if nobody reopens the app.
         scope.launch {
@@ -99,6 +132,7 @@ class LiveScanStore @Inject constructor(
         scope.launch {
             while (true) {
                 delay(PERIODIC_MS)
+                withContext(hintDispatcher) { ensureLoaded() } // off the main thread (OFF-CR-18)
                 if (_state.value.pending > 0) syncNow()
             }
         }
@@ -117,10 +151,14 @@ class LiveScanStore @Inject constructor(
                 ),
             )
             val db = storage.db()
-            db.runInTransaction {
-                db.scans().put(ScanRow.from(record, admission.qrToken, hash))
-                hash?.let { manifest.markLocal(it, admission.at, admission.gate, confirmed = false) }
-            }
+            val local = db.runInTransaction(
+                Callable {
+                    db.scans().put(ScanRow.from(record, admission.qrToken, hash))
+                    hash?.let { manifest.persistLocal(it, admission.at, admission.gate, confirmed = false) }
+                },
+            )
+            // Committed: only now may the overlay say "used" (CR-69).
+            if (hash != null && local != null) manifest.commitLocal(hash, local)
             queue[admission.scanId] = Queued(admission.qrToken, hash)
             show(record)
         }
@@ -164,6 +202,9 @@ class LiveScanStore @Inject constructor(
 
     // --- SyncEngine --------------------------------------------------------------------------------
 
+    /** Only the operator's own "Try again" counts toward the close-anyway threshold (VER nit). */
+    override fun reload(byOperator: Boolean): Boolean = ensureLoaded(countFailure = byOperator)
+
     override fun syncNow() {
         synchronized(lock) { startSync() }
     }
@@ -174,7 +215,12 @@ class LiveScanStore @Inject constructor(
      * wait for that pass, then retry later if anything is still queued.
      */
     override suspend fun syncInBackground(): BackgroundSync {
+        // Woken by WorkManager while the event database couldn't be opened: try once; if it still can't
+        // be, come back later — never report done with admissions still on the phone (VER-CR-21).
+        if (session.state.value is GateSession.StorageUnavailable) session.retryStorage(byOperator = false)
+        if (session.state.value is GateSession.StorageUnavailable) return BackgroundSync.RETRY
         if (session.state.value !is GateSession.Open) return BackgroundSync.DONE
+        if (!ensureLoaded()) return BackgroundSync.RETRY
         if (_state.value.pending == 0) return BackgroundSync.DONE
         if (!connectivity.online.value) return BackgroundSync.RETRY
         val job = synchronized(lock) { startSync() }
@@ -185,6 +231,12 @@ class LiveScanStore @Inject constructor(
     /** The running pass, a new one, or `null` when offline / no open event. Caller holds [lock]. */
     private fun startSync(): Job? {
         syncJob?.takeIf { it.isActive }?.let { return it }
+        if (!loaded) {
+            // Never read the stored queue here: this runs on the main thread (log() → syncNow) under the
+            // lock the scan path takes. Read it on IO, then sync (OFF-CR-18).
+            scope.launch(hintDispatcher) { if (ensureLoaded()) syncNow() }
+            return null
+        }
         if (!connectivity.online.value) return null
         val open = session.state.value as? GateSession.Open ?: return null
         return scope.launch {
@@ -263,11 +315,12 @@ class LiveScanStore @Inject constructor(
 
     private fun recount() {
         val list = _records.value
-        _state.update {
-            it.copy(
-                pending = list.count { r -> r.sync == SyncStatus.PENDING },
-                conflicts = list.count { r -> r.sync == SyncStatus.CONFLICT },
-            )
+        val pending = list.count { r -> r.sync == SyncStatus.PENDING }
+        _state.update { it.copy(pending = pending, conflicts = list.count { r -> r.sync == SyncStatus.CONFLICT }) }
+        // Kept outside the database for the "start clean" warning (only a complete count) — written on
+        // an IO thread, never on the scan path; the write takes the latest count (RV3-F7).
+        if (loaded) scope.launch(hintDispatcher) {
+            runCatching { storage.recordUnsynced { _state.value.pending } }
         }
     }
 
@@ -278,21 +331,56 @@ class LiveScanStore @Inject constructor(
         synchronized(lock) {
             queue.clear()
             _records.value = emptyList()
+            // Memory now equals the deleted database: loaded, so the next event's first failed read shows
+            // as "couldn't be read" instead of a silently refused close (VER-CR-25).
+            loaded = true
         }
         _state.value = SyncState()
     }
 
     // --- persistence -------------------------------------------------------------------------------
 
-    private fun load() {
-        val rows = runCatching { storage.existing()?.scans()?.all() }
-            .onFailure { Log.e(TAG, "could not read scan log", it) }.getOrNull() ?: return
-        val records = rows.mapNotNull { r ->
-            runCatching { r.toRecord() }.getOrNull()?.also { if (r.qrToken != null) queue[r.clientScanId] = Queued(r.qrToken, r.entryHash) }
+    /** Loads the stored log and queue once; `false` while storage is unavailable or the read fails. */
+    private fun ensureLoaded(countFailure: Boolean = false): Boolean {
+        if (loaded) return true
+        if (session.state.value is GateSession.StorageUnavailable) return false
+        // The full read happens outside [lock], which the scan path takes (OFF-CR-18).
+        val rows = try {
+            storage.existing()?.scans()?.all().orEmpty()
+        } catch (e: Exception) {
+            Log.e(TAG, "could not read scan log — will retry", e)
+            // Counted, with the count remembered outside the database: after a few failures the close
+            // dialog / access-lost screen offer a confirmed "close anyway" (RVF-F30).
+            val hint = runCatching { storage.unsyncedHint() }.getOrNull()
+            _state.update { it.copy(loadFailures = it.loadFailures + if (countFailure) 1 else 0, unsyncedHint = hint) }
+            return false
         }
-        _records.value = capped(records, KEEP)
+        synchronized(lock) {
+            if (loaded) return true
+            val stored = rows.mapNotNull { r ->
+                runCatching { r.toRecord() }.getOrNull()?.also { if (r.qrToken != null) queue[r.clientScanId] = Queued(r.qrToken, r.entryHash) }
+            }
+            // Records made in memory meanwhile were written first, so the stored row is the durable truth
+            // (sync state, conflict). But a display write may have failed while memory kept the name and
+            // tier: then keep memory's display fields (RVF-F38). Records only in memory are kept as they are.
+            val inMemory = _records.value.associateBy { it.id }
+            val merged = stored.map { row -> inMemory[row.id]?.let { mem -> withDisplay(row, mem) } ?: row }
+            val ids = stored.map { it.id }.toSet()
+            _records.value = capped(merged + _records.value.filter { it.id !in ids }, KEEP)
+            loaded = true
+            _state.update { it.copy(loaded = true, loadFailures = 0, unsyncedHint = null) }
+        }
         recount()
+        return true
     }
+
+    /** [stored]'s durable fields, with [memory]'s display fields where the stored row has none. */
+    private fun withDisplay(stored: ScanRecord, memory: ScanRecord): ScanRecord =
+        if (stored.attendeeName == null && stored.tierName == null && (memory.attendeeName != null || memory.tierName != null)) {
+            memory.copy(sync = stored.sync, conflict = stored.conflict ?: memory.conflict)
+        } else {
+            stored
+        }
 
     private data class Queued(val qrToken: String, val hash: String?)
 

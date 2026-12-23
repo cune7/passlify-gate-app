@@ -45,22 +45,35 @@ class GateApiClient(
     private val http: OkHttpClient,
     private val baseUrl: () -> String,
     private val credential: () -> GateCredential?,
-    private val userAgent: String,
+    /** Read per request: the operator can rename the device while the app runs (CR-88). */
+    private val userAgent: () -> String,
     private val onAccessLost: (AccessLoss) -> Unit = {},
 ) {
+    /** A fixed User-Agent (tests, one-off clients). */
+    constructor(
+        http: OkHttpClient,
+        baseUrl: () -> String,
+        credential: () -> GateCredential?,
+        userAgent: String,
+        onAccessLost: (AccessLoss) -> Unit = {},
+    ) : this(http, baseUrl, credential, { userAgent }, onAccessLost)
 
+    /**
+     * Never retried by OkHttp (RV2-F09): a redeem the server committed before the connection died
+     * would be replayed and answered `CODE_ALREADY_USED`, and the device token of the first answer lost.
+     */
     suspend fun redeem(body: GateRedeemRequestDto): ApiResult<GateRedeemResponseDto> =
-        post("gate/redeem", body, authenticated = false, timeout = REDEEM_TIMEOUT)
+        post("gate/redeem", body, authenticated = false, timeout = REDEEM_TIMEOUT, retry = false)
 
-    /** Ends this device's session server-side: the token is revoked, the code stays used. */
-    suspend fun close(): ApiResult<Unit> = postNoContent("gate/close", timeout = REDEEM_TIMEOUT)
+    /** Ends this device's session server-side: the token is revoked, the code stays used. Never retried by OkHttp. */
+    suspend fun close(): ApiResult<Unit> = postNoContent("gate/close", timeout = REDEEM_TIMEOUT, retry = false)
 
     /** Debug JWT path only. */
     suspend fun eventByCode(code: String): ApiResult<ScannableEventSummaryDto> =
-        get(url("events/by-code/$code"), timeout = REDEEM_TIMEOUT)
+        get("events/by-code/$code", timeout = REDEEM_TIMEOUT)
 
     suspend fun manifest(eventId: String, since: Long? = null): ApiResult<ScanManifestResponseDto> =
-        get(url("events/$eventId/scan-manifest") { if (since != null) addQueryParameter("since", since.toString()) }, MANIFEST_TIMEOUT)
+        get("events/$eventId/scan-manifest", MANIFEST_TIMEOUT) { if (since != null) addQueryParameter("since", since.toString()) }
 
     /**
      * The online verdict, bounded by [SCAN_TIMEOUT] (2.5 s, GATE_APP_SPEC.md §4). Past it the scan
@@ -68,53 +81,66 @@ class GateApiClient(
      * manifest doesn't hold yet. Short enough that nobody waits at the door; long enough that a warm
      * request on a congested venue network (and a cold TLS handshake after the connection idled out)
      * still gets the authoritative answer instead of a needless offline verdict.
+     *
+     * **Never retried by OkHttp** (CR-76): `POST /scan` has no idempotency key, so a request replayed
+     * after the connection died — the server may already have admitted the ticket — would come back
+     * `ALREADY_USED` for the person it just let in. A dead connection is a transport failure instead,
+     * and the scan falls back to the manifest like any other.
      */
-    suspend fun scan(body: ScanRequestDto): ApiResult<ScanResponseDto> = post("scan", body, timeout = SCAN_TIMEOUT)
+    suspend fun scan(body: ScanRequestDto): ApiResult<ScanResponseDto> = post("scan", body, timeout = SCAN_TIMEOUT, retry = false)
 
     suspend fun batch(body: ScanBatchRequestDto): ApiResult<ScanBatchResponseDto> = post("scan/batch", body, timeout = SYNC_TIMEOUT)
 
     suspend fun scans(eventId: String, page: Int = 0, size: Int = 50, gate: String? = null): ApiResult<PageTicketScanResponseDto> =
-        get(
-            url("events/$eventId/scans") {
-                addQueryParameter("page", page.toString())
-                addQueryParameter("size", size.toString())
-                addQueryParameter("sort", "scannedAt,desc")
-                if (!gate.isNullOrBlank()) addQueryParameter("gate", gate)
-            },
-            SYNC_TIMEOUT,
-        )
+        get("events/$eventId/scans", SYNC_TIMEOUT) {
+            addQueryParameter("page", page.toString())
+            addQueryParameter("size", size.toString())
+            addQueryParameter("sort", "scannedAt,desc")
+            if (!gate.isNullOrBlank()) addQueryParameter("gate", gate)
+        }
 
     // --- plumbing --------------------------------------------------------------------------------
 
     private fun url(path: String, query: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         "${baseUrl().trimEnd('/')}/api/v1/$path".toHttpUrl().newBuilder().apply(query).build()
 
-    private suspend inline fun <reified T> get(url: HttpUrl, timeout: Duration): ApiResult<T> =
-        execute(Request.Builder().url(url).get(), serializer(), authenticated = true, timeout)
+    // The URL is built inside execute()'s try (CR-78): a base URL or path OkHttp can't parse is a
+    // transport failure like any other, never an exception out of a "never throws" client.
+
+    private suspend inline fun <reified T> get(
+        path: String,
+        timeout: Duration,
+        noinline query: HttpUrl.Builder.() -> Unit = {},
+    ): ApiResult<T> =
+        execute({ Request.Builder().url(url(path, query)).get() }, serializer(), authenticated = true, timeout)
 
     private suspend inline fun <reified B, reified T> post(
         path: String,
         body: B,
         authenticated: Boolean = true,
         timeout: Duration,
+        retry: Boolean = true,
     ): ApiResult<T> {
         val encoded = JSON.encodeToString(serializer<B>(), body).toRequestBody(JSON_MEDIA)
-        return execute(Request.Builder().url(url(path)).post(encoded), serializer(), authenticated, timeout)
+        return execute({ Request.Builder().url(url(path)).post(encoded) }, serializer(), authenticated, timeout, retry)
     }
 
-    private suspend fun postNoContent(path: String, timeout: Duration): ApiResult<Unit> =
-        execute(Request.Builder().url(url(path)).post(EMPTY_BODY), null, authenticated = true, timeout)
+    private suspend fun postNoContent(path: String, timeout: Duration, retry: Boolean = true): ApiResult<Unit> =
+        execute({ Request.Builder().url(url(path)).post(EMPTY_BODY) }, null, authenticated = true, timeout, retry)
 
     private suspend fun <T> execute(
-        builder: Request.Builder,
+        request: () -> Request.Builder,
         deserializer: KSerializer<T>?,
         authenticated: Boolean,
         timeout: Duration,
+        /** `false` for a call that must never be replayed by OkHttp after its connection died. */
+        retry: Boolean = true,
     ): ApiResult<T> = withContext(Dispatchers.IO) {
         try {
+            val builder = request()
             // SEC-G-02: every header value is ASCII by construction — the User-Agent is folded here
             // (defence in depth: the caller already folds it), tokens are ASCII by contract.
-            builder.header("Accept", "application/json").header("User-Agent", HeaderValues.ascii(userAgent))
+            builder.header("Accept", "application/json").header("User-Agent", HeaderValues.ascii(userAgent()))
             if (authenticated) {
                 when (val c = credential()) {
                     is GateCredential.DeviceToken -> builder.header(GATE_TOKEN_HEADER, c.token)
@@ -122,7 +148,8 @@ class GateApiClient(
                     GateCredential.Demo, null -> Unit
                 }
             }
-            val call = http.newBuilder().callTimeout(timeout).build().newCall(builder.build())
+            val client = http.newBuilder().callTimeout(timeout).apply { if (!retry) retryOnConnectionFailure(false) }.build()
+            val call = client.newCall(builder.build())
             call.execute().use { response -> read(response, deserializer, authenticated) }
         } catch (e: IOException) {
             ApiResult.NetworkError(e)

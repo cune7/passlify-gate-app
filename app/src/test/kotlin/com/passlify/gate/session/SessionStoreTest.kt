@@ -1,5 +1,6 @@
 package com.passlify.gate.session
 
+import io.kotest.matchers.collections.shouldContainExactly
 import com.passlify.gate.domain.AccessLoss
 import com.passlify.gate.domain.GateCredential
 import com.passlify.gate.storage.SessionRow
@@ -280,5 +281,115 @@ class SessionStoreTest {
         val s = store()
         s.open(grant())
         s.state.value.shouldBeInstanceOf<GateSession.Open>()
+    }
+
+    @Test
+    fun `CR-67 after a close the next redeemed code can create the database again`() = runTest {
+        val s = store()
+        s.open(grant())
+        s.close()
+        fs.closed shouldBe true
+
+        s.open(grant())
+
+        fs.closed shouldBe false
+        fs.session.row.shouldNotBeNull().eventId shouldBe EVENT.id
+    }
+
+    // --- RV2-F01..F04: an event database that exists but can't be opened at start ----------------
+
+    private fun TestScope.storeOver(disk: FakeStorage) = SessionStore(wiper, disk.storage, AppScope(backgroundScope.coroutineContext), doors)
+
+    @Test
+    fun `RV2-F01 a database that can't be opened at start blocks, instead of showing the code screen`() = runTest {
+        val disk = FakeStorage(exists = true).also {
+            it.session.row = row()
+            it.failOpen = java.security.KeyStoreException("keystore daemon busy")
+            it.hint = 2
+        }
+        val s = storeOver(disk)
+
+        s.state.value.shouldBeInstanceOf<GateSession.StorageUnavailable>().apply {
+            unsynced shouldBe 2
+            permanent shouldBe false
+            canStartClean shouldBe false
+        }
+        // Nothing redeems a new code over it, and nothing was deleted.
+        s.open(grant(event = EVENT.copy(id = "44444444-4444-4444-4444-444444444444")))
+        s.state.value.shouldBeInstanceOf<GateSession.StorageUnavailable>()
+        disk.session.row.shouldNotBeNull().eventId shouldBe EVENT.id
+        disk.destroyed shouldBe 0
+    }
+
+    @Test
+    fun `RV2-F01 a successful retry restores the open event`() = runTest {
+        val disk = FakeStorage(exists = true).also {
+            it.session.row = row()
+            it.failOpen = java.io.IOException("disk I/O error")
+        }
+        val s = storeOver(disk)
+        s.retryStorage()
+        s.state.value.shouldBeInstanceOf<GateSession.StorageUnavailable>().failedRetries shouldBe 1
+
+        disk.failOpen = null
+        s.retryStorage()
+
+        s.state.value.shouldBeInstanceOf<GateSession.Open>().event.id shouldBe EVENT.id
+        s.credential shouldBe GateCredential.DeviceToken("pgd_x")
+    }
+
+    @Test
+    fun `RV2-F01 start clean is offered only after repeated failures, and wipes only when confirmed`() = runTest {
+        val disk = FakeStorage(exists = true).also {
+            it.session.row = row()
+            it.failOpen = java.io.IOException("disk I/O error")
+        }
+        val s = storeOver(disk)
+        s.startClean() // not offered yet: ignored
+        disk.destroyed shouldBe 0
+
+        repeat(GateSession.StorageUnavailable.MAX_RETRIES) { s.retryStorage() }
+        s.state.value.shouldBeInstanceOf<GateSession.StorageUnavailable>().canStartClean shouldBe true
+
+        s.startClean()
+        disk.destroyed shouldBe 1
+        wipes shouldContainExactly listOf("memory")
+        s.state.value shouldBe GateSession.None
+    }
+
+    @Test
+    fun `RV2-F07 a key that can never be read again offers start clean at once — never an automatic wipe`() = runTest {
+        val disk = FakeStorage(exists = true).also {
+            it.session.row = row()
+            it.failOpen = com.passlify.gate.storage.StorageUnrecoverable(android.security.keystore.KeyPermanentlyInvalidatedException("invalidated"))
+        }
+        val s = storeOver(disk)
+
+        s.state.value.shouldBeInstanceOf<GateSession.StorageUnavailable>().apply {
+            permanent shouldBe true
+            canStartClean shouldBe true
+        }
+        disk.destroyed shouldBe 0
+    }
+
+    @Test
+    fun `OFF-CR-17 a retry that opens the database while the operator starts clean never undoes the start clean`() = runTest {
+        val disk = FakeStorage(exists = true).also {
+            it.session.row = row()
+            it.failOpen = com.passlify.gate.storage.StorageUnrecoverable(null)
+        }
+        val s = storeOver(disk)
+        s.state.value.shouldBeInstanceOf<GateSession.StorageUnavailable>().canStartClean shouldBe true
+
+        // The retry's open succeeds just as the operator confirms Start clean.
+        every { disk.storage.existing() } answers {
+            s.startClean()
+            disk.session.row = row() // the retry had read the session before the destroy
+            disk.db
+        }
+        s.retryStorage(byOperator = false)
+
+        s.state.value shouldBe GateSession.None
+        disk.destroyed shouldBe 1
     }
 }

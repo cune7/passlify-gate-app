@@ -150,4 +150,24 @@ class RosterTest {
     fun `blank search is treated as no search`() {
         Roster.build(entries, RosterQuery(search = "   ")).rows.size shouldBe 4
     }
+
+    @Test
+    fun `CR-71 one ticket type under two names is still one tier, so the roster's tier keys stay unique`() {
+        // A tier renamed mid-event: older entries carry the old name, a newly sold ticket the new one.
+        val renamed = listOf(
+            manifestEntry(id = "1", attendeeName = "Ana", ticketTypeId = "vip", ticketTypeName = "VIP"),
+            manifestEntry(id = "2", attendeeName = "Bojan", ticketTypeId = "vip", ticketTypeName = "VIP Lounge",
+                localUsedAt = at),
+            manifestEntry(id = "3", attendeeName = "Cica", ticketTypeId = "vip", ticketTypeName = "VIP Lounge"),
+        )
+
+        val tiers = Roster.build(renamed).tiers
+
+        tiers.map { it.ticketTypeId } shouldContainExactly listOf("vip")
+        tiers.single().apply {
+            total shouldBe 3
+            admitted shouldBe 1
+            name shouldBe "VIP Lounge" // the name most of the tier's tickets carry
+        }
+    }
 }

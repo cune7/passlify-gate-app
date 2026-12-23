@@ -99,6 +99,9 @@ data class ManifestEntryRow(
     }
 }
 
+/** A ticket type as [ManifestDao.retype] writes it into its entries (not a table). Instants as ISO-8601 text. */
+data class TicketTypeRow(val id: String, val name: String, val validFrom: String?, val validUntil: String?)
+
 /**
  * This device's own admissions, kept apart from [ManifestEntryRow] because a delta refresh replaces
  * entries wholesale and must not erase "this phone let them in a minute ago".

@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.security.KeyStore
 import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -33,7 +34,9 @@ class DatabaseKey @Inject constructor(@ApplicationContext context: Context) {
     /**
      * The SQLCipher passphrase as a **raw key** literal (`x'<64 hex>'`): skips PBKDF2, so opening
      * costs microseconds rather than a quarter-second of key derivation on every cold start.
-     * `null` when a wrapped key exists but can't be unwrapped (Keystore lost the wrapping key).
+     * `null` only when a wrapped key exists that can **never** be unwrapped ([isLost]: the Keystore
+     * lost the wrapping key, or the file isn't ours). Any other failure — a busy Keystore daemon, an I/O
+     * error — throws, so the database and its queue are kept and the open is retried (CR-13).
      */
     @Synchronized
     fun passphrase(): ByteArray? {
@@ -67,13 +70,15 @@ class DatabaseKey @Inject constructor(@ApplicationContext context: Context) {
 
     private fun unwrap(): ByteArray? = try {
         val bytes = file.readBytes()
-        val key = (keyStore().getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey ?: error("no wrapping key")
+        if (bytes.size <= IV_BYTES) throw AEADBadTagException("wrapped key truncated")
+        val key = (keyStore().getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey ?: throw WrappingKeyMissing()
         Cipher.getInstance(TRANSFORMATION).run {
             init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
             doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
         }
     } catch (e: Exception) {
-        Log.w(TAG, "database key unreadable", e)
+        if (!isLost(e)) throw e
+        Log.w(TAG, "database key lost for good", e)
         null
     }
 
@@ -92,9 +97,19 @@ class DatabaseKey @Inject constructor(@ApplicationContext context: Context) {
         }.generateKey()
     }
 
+    /** The Keystore no longer holds the wrapping key (cleared by the system or a restore). */
+    class WrappingKeyMissing : java.security.GeneralSecurityException("no wrapping key")
+
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
     internal companion object {
+        /** The wrapped key can never be unwrapped again — the only case in which the database is given up. */
+        fun isLost(e: Throwable): Boolean =
+            e is AEADBadTagException || e is WrappingKeyMissing ||
+                // Invalidated for good (RV2-F07). A bare UnrecoverableKeyException is NOT lost: Android's
+                // provider throws it for transient system errors as well (RV3-F2) — that is a retry.
+                e is android.security.keystore.KeyPermanentlyInvalidatedException
+
         const val TAG = "DatabaseKey"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "passlify_gate_db_key"

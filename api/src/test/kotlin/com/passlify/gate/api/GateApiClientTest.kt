@@ -1,5 +1,6 @@
 package com.passlify.gate.api
 
+import mockwebserver3.SocketEffect
 import com.passlify.gate.api.dto.GateRedeemRequestDto
 import com.passlify.gate.api.dto.ScanBatchEntryDto
 import com.passlify.gate.api.dto.ScanBatchRequestDto
@@ -165,5 +166,89 @@ class GateApiClientTest {
     fun `a 200 we cannot read is a decode error`() = runTest {
         respond(200, "<html>captive portal</html>")
         client.scan(ScanRequestDto(qrToken = "q", eventId = "e")).shouldBeInstanceOf<ApiResult.DecodeError>()
+    }
+
+    @Test
+    fun `CR-76 a scan whose connection dies after it was sent is not silently sent again`() = runTest {
+        // The app's shared client retries on connection failures (fine for reads); a replayed POST /scan
+        // would come back ALREADY_USED for the person the first request just admitted.
+        val retrying = GateApiClient(
+            http = OkHttpClient.Builder().retryOnConnectionFailure(true).build(),
+            baseUrl = { server.url("/").toString() },
+            credential = { credential },
+            userAgent = "PasslifyGate/test",
+        )
+        // A previous scan leaves a pooled keep-alive connection; this one dies once the request is in.
+        respond(200, """{"result":"ALLOWED","ticket":{"id":"t0"}}""")
+        retrying.scan(ScanRequestDto(qrToken = "q0", eventId = "e")).shouldBeInstanceOf<ApiResult.Ok<*>>()
+        server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.ShutdownConnection).build())
+        respond(200, """{"result":"DENIED","reason":"ALREADY_USED","ticket":{"id":"t"}}""")
+
+        retrying.scan(ScanRequestDto(qrToken = "q", eventId = "e")).shouldBeInstanceOf<ApiResult.NetworkError>()
+        server.requestCount shouldBe 2
+    }
+
+    @Test
+    fun `CR-78 a base URL OkHttp cannot parse is a transport failure, never a crash`() = runTest {
+        val bad = GateApiClient(http = OkHttpClient(), baseUrl = { "http://[bad" }, credential = { credential }, userAgent = "x")
+
+        bad.scan(ScanRequestDto(qrToken = "q", eventId = "e")).shouldBeInstanceOf<ApiResult.NetworkError>()
+        bad.manifest("e", since = 3).shouldBeInstanceOf<ApiResult.NetworkError>()
+        bad.close().shouldBeInstanceOf<ApiResult.NetworkError>()
+    }
+
+    private fun retryingClient() = GateApiClient(
+        http = OkHttpClient.Builder().retryOnConnectionFailure(true).build(),
+        baseUrl = { server.url("/").toString() },
+        credential = { credential },
+        userAgent = "PasslifyGate/test",
+    )
+
+    /** A first call leaves a pooled keep-alive connection; the next request's connection dies once it is read. */
+    private suspend fun GateApiClient.warmPooledConnectionThenKillTheNext() {
+        respond(200, """{"result":"ALLOWED","ticket":{"id":"t0"}}""")
+        scan(ScanRequestDto(qrToken = "q0", eventId = "e")).shouldBeInstanceOf<ApiResult.Ok<*>>()
+        server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.ShutdownConnection).build())
+    }
+
+    @Test
+    fun `RV2-F09 a redeem whose connection dies after it was sent is not sent again (a replay burns the code)`() = runTest {
+        val retrying = retryingClient()
+        retrying.warmPooledConnectionThenKillTheNext()
+        respond(409, """{"code":"CODE_ALREADY_USED"}""")
+
+        retrying.redeem(GateRedeemRequestDto(code = "C", deviceId = "d", deviceName = "n", appVersion = "v"))
+            .shouldBeInstanceOf<ApiResult.NetworkError>()
+        server.requestCount shouldBe 2
+    }
+
+    @Test
+    fun `RV2-F09 a close whose connection dies after it was sent is not sent again`() = runTest {
+        val retrying = retryingClient()
+        retrying.warmPooledConnectionThenKillTheNext()
+        respond(401, "")
+
+        retrying.close().shouldBeInstanceOf<ApiResult.NetworkError>()
+        server.requestCount shouldBe 2
+    }
+
+    @Test
+    fun `RV2-F24 CR-88 the User-Agent is read per request, so a renamed device is sent at once`() = runTest {
+        var name = "Pixel 8"
+        val c = GateApiClient(
+            http = OkHttpClient(),
+            baseUrl = { server.url("/").toString() },
+            credential = { credential },
+            userAgent = { "PasslifyGate/test ($name)" },
+        )
+        respond(200, """{"result":"ALLOWED","ticket":{"id":"t"}}""")
+        respond(200, """{"result":"ALLOWED","ticket":{"id":"t"}}""")
+
+        c.scan(ScanRequestDto(qrToken = "q", eventId = "e"))
+        name = "Ulaz B"
+        c.scan(ScanRequestDto(qrToken = "q", eventId = "e"))
+
+        server.takeRequest().headers["User-Agent"] shouldBe "PasslifyGate/test (Pixel 8)"
+        server.takeRequest().headers["User-Agent"] shouldBe "PasslifyGate/test (Ulaz B)"
     }
 }

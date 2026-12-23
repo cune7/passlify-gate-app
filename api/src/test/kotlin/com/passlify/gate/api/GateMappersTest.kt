@@ -195,4 +195,10 @@ class GateMappersTest {
         GateErrors.accessLoss(404, null) shouldBe null
         GateErrors.accessLoss(503, null) shouldBe null
     }
+
+    @Test
+    fun `CR-68 a salt that is not unpadded base64url is not a manifest`() {
+        ManifestMapper.toSnapshot(ScanManifestResponseDto(eventId = "e", version = 1, salt = "not+base64url/salt")) shouldBe null
+        ManifestMapper.toSnapshot(ScanManifestResponseDto(eventId = "e", version = 1, salt = "=")) shouldBe null
+    }
 }

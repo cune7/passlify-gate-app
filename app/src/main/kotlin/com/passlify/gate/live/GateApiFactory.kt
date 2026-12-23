@@ -18,5 +18,5 @@ class GateApiFactory @Inject constructor(
     fun anonymous(): GateApiClient = withCredential(null)
 
     fun withCredential(credential: GateCredential?): GateApiClient =
-        GateApiClient(http, { config.baseUrl }, { credential }, identity.userAgent)
+        GateApiClient(http, { config.baseUrl }, { credential }, { identity.userAgent })
 }

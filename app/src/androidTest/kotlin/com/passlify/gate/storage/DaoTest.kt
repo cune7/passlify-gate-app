@@ -91,6 +91,22 @@ class DaoTest {
     }
 
     @Test
+    fun aDownloadsTicketTypesReachTheEntriesItDidNotCarry() {
+        val m = db.manifest()
+        m.apply(meta(1), full = true, removed = emptyList(), entries = listOf(entry("a"), entry("b")))
+        m.applyAndRetype(
+            meta(2), full = false, removed = emptyList(), entries = emptyList(),
+            types = listOf(TicketTypeRow("tt", "Parter (produženo)", null, "2026-12-21T23:00:00Z")),
+        )
+        assertEquals(listOf("Parter (produženo)"), m.entries().map { it.ticketTypeName }.distinct())
+        assertEquals("2026-12-21T23:00:00Z", m.entry("a")!!.validUntil)
+
+        // RV2-F06: the same types again rewrite no row.
+        m.retype("tt", "Parter (produženo)", null, "2026-12-21T23:00:00Z")
+        db.query("SELECT changes()", null).use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
+    @Test
     fun aDeltaBiggerThanSqlitesVariableLimitLandsWhole() {
         val m = db.manifest()
         m.apply(meta(1), full = true, removed = emptyList(), entries = (0 until 1_500).map { entry("h$it") })

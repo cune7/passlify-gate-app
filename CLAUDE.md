@@ -17,8 +17,11 @@ update). You may **read** `../passlify-core-service` (scan semantics) and `../pa
 (the browser gate's tuned behaviour), but **do not modify them without explicit user approval**.
 Never touch the retired `passlify-service` / `passlify-ui`. One commit never spans two repos.
 
-**Branching:** work directly on `main`. **Never create feature/topic branches in any repo unless the
-user explicitly asks** — commit straight to `main`. (Standing rule, set 2026-07-19.)
+**Branching — never commit to `main`.** Every change follows
+`../passlify-spec/coordination/CHANGE_PROCESS.md` (owner decision 2026-12-21; it replaces the old
+"commit straight to `main`" rule): spec in `passlify-spec` → Spec Kit full cycle here → a feature
+branch (`feat/…`, `fix/…`, `chore/…`) → `/wiser-code-review:review` PASS → CI green → pull request
+from `.github/pull_request_template.md`. **The owner merges** — never merge, never push to `main`.
 
 ## Read before you work (minimal startup set — do NOT read the whole spec repo)
 - **`../passlify-spec/GATE_APP_SPEC.md` — the specification. Read it fully before writing code.**
@@ -36,8 +39,8 @@ user explicitly asks** — commit straight to `main`. (Standing rule, set 2026-0
 Full session prompt: `../passlify-spec/workflows/session-prompts/PASSLIFY_GATE_APP_SESSION.md`.
 
 ## Spec Kit
-This repo runs GitHub Spec Kit: `/speckit-specify` → `/speckit-plan` → `/speckit-tasks` →
-`/speckit-implement`. **Scope split is strict** — `passlify-spec` owns the cross-repo contract, the
+This repo runs GitHub Spec Kit, the full cycle for every change: `/speckit-specify` →
+`/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`. **Scope split is strict** — `passlify-spec` owns the cross-repo contract, the
 `DEP-###` items and the coordination docs; Spec Kit artifacts under `specs/` cover this app's
 internals only and **link** to the contract rather than restating it. A Spec Kit spec that duplicates
 `GATE_APP_SPEC.md` is a bug: delete the duplication and link.

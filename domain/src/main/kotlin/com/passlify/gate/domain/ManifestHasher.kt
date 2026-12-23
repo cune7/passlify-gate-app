@@ -37,7 +37,10 @@ class ManifestHasher(private val salt: ByteArray) {
         private const val UUID_BYTES = 16
         private val ENCODER: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()
 
-        /** The salt as the manifest sends it: unpadded base64url. Tolerates padding anyway. */
+        /** The salt as the manifest sends it: unpadded base64url. Tolerates padding anyway. Throws on anything else. */
         fun fromWire(salt: String): ManifestHasher = ManifestHasher(Base64.getUrlDecoder().decode(salt.trim().trimEnd('=')))
+
+        /** True when [fromWire] accepts [salt]: base64url that decodes to at least one byte. */
+        fun isWireSalt(salt: String): Boolean = runCatching { fromWire(salt) }.isSuccess
     }
 }

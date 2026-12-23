@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -50,14 +52,29 @@ fun CameraPreview(
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     var camera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+    val binding = remember { CameraBinding() }
 
+    // The camera is bound to the Activity's lifecycle, which outlives this composable: leaving the
+    // scanner (roster, activity, access lost, the code-scan dialog closing) must switch it off and free
+    // the ML Kit scanner, or it runs on — privacy indicator lit, battery draining (CR-72, CR-81).
     DisposableEffect(Unit) {
-        onDispose { analysisExecutor.shutdown() }
+        onDispose {
+            binding.release()
+            analysisExecutor.shutdown()
+        }
     }
 
     LaunchedEffect(useFrontCamera) {
         val provider = try {
             ProcessCameraProvider.getInstance(context).await(ContextCompat.getMainExecutor(context))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Our own coroutine cancelled (the preview left — a quick detour): not a missing camera, rethrown
+            // here (RVF-F31). A cancelled *provider future* while we are still active is a failure: say so,
+            // so the tap-to-retry hint appears instead of a black frame (LAST-F23).
+            ensureActive()
+            Log.e(TAG, "Camera provider cancelled", e)
+            onCameraAvailability(false)
+            return@LaunchedEffect
         } catch (e: Exception) {
             Log.e(TAG, "No camera provider", e)
             onCameraAvailability(false)
@@ -81,10 +98,13 @@ fun CameraPreview(
 
         try {
             provider.unbindAll()
+            binding.release() // the previous bind's analyzer (camera flip)
             camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+            binding.bound(provider, analyzer, preview, analysis)
             onTorchAvailability(camera?.cameraInfo?.hasFlashUnit() == true)
             onCameraAvailability(true)
         } catch (e: Exception) {
+            analyzer.close()
             Log.e(TAG, "Failed to bind camera use cases", e)
             onTorchAvailability(false)
             onCameraAvailability(false)
@@ -96,6 +116,26 @@ fun CameraPreview(
     }
 
     AndroidView(factory = { previewView }, modifier = modifier)
+}
+
+/** What one [CameraPreview] bound, so it can unbind exactly that and release its analyzer. Main thread only. */
+private class CameraBinding {
+    private var provider: ProcessCameraProvider? = null
+    private var analyzer: QrCodeAnalyzer? = null
+    private var useCases: Array<UseCase> = emptyArray()
+
+    fun bound(provider: ProcessCameraProvider, analyzer: QrCodeAnalyzer, vararg useCases: UseCase) {
+        this.provider = provider
+        this.analyzer = analyzer
+        this.useCases = arrayOf(*useCases)
+    }
+
+    fun release() {
+        if (useCases.isNotEmpty()) runCatching { provider?.unbind(*useCases) }.onFailure { Log.w(TAG, "unbind failed", it) }
+        useCases = emptyArray()
+        analyzer?.close()
+        analyzer = null
+    }
 }
 
 /**

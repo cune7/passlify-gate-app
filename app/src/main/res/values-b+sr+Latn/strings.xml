@@ -315,4 +315,25 @@
         <item quantity="few">Ovo briše %1$d neposlata skeniranja sa telefona. Proveri da organizator ima imena.</item>
         <item quantity="other">Ovo briše %1$d neposlatih skeniranja sa telefona. Proveri da organizator ima imena.</item>
     </plurals>
+    <string name="storage_unavailable_title">Podaci događaja na ovom telefonu ne mogu da se otvore</string>
+    <string name="storage_unavailable_body">Spisak gostiju i skeniranja koja još nisu poslata su i dalje na telefonu, ali trenutno nisu mogla da se otvore. Pokušaj ponovo — ništa nije obrisano.</string>
+    <string name="storage_unavailable_permanent">Spisak gostiju i skeniranja koja još nisu poslata su na telefonu, ali na ovom telefonu više ne mogu da se pročitaju.</string>
+    <string name="storage_retry">Pokušaj ponovo</string>
+    <string name="storage_start_clean">Počni iz početka</string>
+    <string name="storage_start_clean_confirm">Obriši i počni iz početka</string>
+    <string name="storage_start_clean_warning_unknown">Ovo briše sve o događaju sa ovog telefona, uključujući skeniranja koja nisu stigla na server. Prvo javi organizatoru.</string>
+    <plurals name="storage_start_clean_warning">
+        <item quantity="one">Ovo briše sve o događaju sa ovog telefona, uključujući najmanje %1$d skeniranje koje nije stiglo na server. Prvo javi organizatoru.</item>
+        <item quantity="few">Ovo briše sve o događaju sa ovog telefona, uključujući najmanje %1$d skeniranja koja nisu stigla na server. Prvo javi organizatoru.</item>
+        <item quantity="other">Ovo briše sve o događaju sa ovog telefona, uključujući najmanje %1$d skeniranja koja nisu stigla na server. Prvo javi organizatoru.</item>
+    </plurals>
+    <string name="close_event_not_loaded">Skeniranja sačuvana na ovom telefonu još nisu mogla da se pročitaju, pa se ne zna da li neka nisu poslata. Pokušaj ponovo pre zatvaranja.</string>
+    <string name="close_unread">Ipak zatvori</string>
+    <string name="close_unread_confirm">Obriši sve i zatvori</string>
+    <string name="close_unread_warning_unknown">Skeniranja sačuvana na ovom telefonu i dalje ne mogu da se pročitaju. Zatvaranje briše sve o događaju sa ovog telefona, uključujući skeniranja koja nisu stigla na server. Prvo javi organizatoru.</string>
+    <plurals name="close_unread_warning">
+        <item quantity="one">Skeniranja sačuvana na ovom telefonu i dalje ne mogu da se pročitaju. Zatvaranje briše sve o događaju sa ovog telefona, uključujući najmanje %1$d skeniranje koje nije stiglo na server. Prvo javi organizatoru.</item>
+        <item quantity="few">Skeniranja sačuvana na ovom telefonu i dalje ne mogu da se pročitaju. Zatvaranje briše sve o događaju sa ovog telefona, uključujući najmanje %1$d skeniranja koja nisu stigla na server. Prvo javi organizatoru.</item>
+        <item quantity="other">Skeniranja sačuvana na ovom telefonu i dalje ne mogu da se pročitaju. Zatvaranje briše sve o događaju sa ovog telefona, uključujući najmanje %1$d skeniranja koja nisu stigla na server. Prvo javi organizatoru.</item>
+    </plurals>
 </resources>

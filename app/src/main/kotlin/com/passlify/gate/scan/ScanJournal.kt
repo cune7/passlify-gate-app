@@ -102,7 +102,23 @@ data class SyncState(
     val conflicts: Int = 0,
     val syncing: Boolean = false,
     val lastSyncedAt: Instant? = null,
-)
+    /**
+     * The stored queue has been read. Until it has, [pending] may undercount what is on the phone, so
+     * nothing may close (and wipe) the event (RV3-F5).
+     */
+    val loaded: Boolean = true,
+    /** Consecutive failed reads of the stored queue (RVF-F30). */
+    val loadFailures: Int = 0,
+    /** While the queue can't be read: the unsynced count last remembered outside the database, if any. */
+    val unsyncedHint: Int? = null,
+) {
+    /** The queue stayed unreadable: a confirmed "close anyway" is offered rather than a phone stuck for good. */
+    val canCloseUnread: Boolean get() = !loaded && loadFailures >= MAX_LOAD_FAILURES
+
+    companion object {
+        const val MAX_LOAD_FAILURES = 3
+    }
+}
 
 /**
  * Uploads the queue. Runs on its own — on reconnect and periodically — and **never blocks a
@@ -111,6 +127,9 @@ data class SyncState(
 interface SyncEngine {
     val state: StateFlow<SyncState>
     fun syncNow()
+
+    /** Read the stored queue now if it hasn't been; `true` once it has (RV3-F5). */
+    fun reload(byOperator: Boolean = false): Boolean = true
 
     /**
      * One background pass for [com.passlify.gate.scan.ScanSyncWorker] (WorkManager): upload what is

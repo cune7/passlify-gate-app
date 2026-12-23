@@ -41,7 +41,7 @@ class MapperEdgeCasesTest {
     fun `entries degrade safely - no hash dropped, unknown type and status, blanks and bad dates`() {
         val snap = ManifestMapper.toSnapshot(
             ScanManifestResponseDto(
-                eventId = "e", version = 2, salt = "s", full = false,
+                eventId = "e", version = 2, salt = "c2FsdA", full = false,
                 ticketTypes = listOf(ManifestTicketTypeDto(id = null, name = "orphan"), ManifestTicketTypeDto(id = "tt", name = "Parter", validFrom = at, validUntil = "soon")),
                 entries = listOf(
                     ManifestEntryDto(h = null, tt = "tt"),

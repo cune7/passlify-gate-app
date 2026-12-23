@@ -27,7 +27,15 @@ class FakeScanDao : ScanDao {
     var failWrites = false
     var pruneCalls = 0
 
-    override fun all(): List<ScanRow> = rows.values.sortedByDescending { it.scannedAtMs }
+    /** Set to make reading the log throw — a transient SQLite error on the first read. */
+    var failReads = false
+    /** Full reads of the log so far. */
+    var reads = 0
+    override fun all(): List<ScanRow> {
+        reads++
+        check(!failReads) { "disk I/O error" }
+        return rows.values.sortedByDescending { it.scannedAtMs }
+    }
     override fun get(id: String): ScanRow? = rows[id]
     override fun put(row: ScanRow) {
         check(!failWrites) { "disk full" }
@@ -48,6 +56,10 @@ class FakeManifestDao : ManifestDao {
     val entries = LinkedHashMap<String, ManifestEntryRow>()
     val localUses = LinkedHashMap<String, LocalUseRow>()
     var failLocalUse = false
+    /** Set to make a manifest download's write throw — a full disk, a database closed underneath. */
+    var failApply = false
+    /** Runs while [entries] is being read, after the rows were taken — a write racing the read. */
+    var onEntriesRead: () -> Unit = {}
     var applyCalls = 0
 
     override fun meta(): ManifestMetaRow? = meta
@@ -56,24 +68,55 @@ class FakeManifestDao : ManifestDao {
     }
 
     override fun entry(hash: String): ManifestEntryRow? = entries[hash]
-    override fun entries(): List<ManifestEntryRow> = entries.values.toList()
+    override fun entries(): List<ManifestEntryRow> {
+        val read = entries.values.toList()
+        onEntriesRead()
+        return read
+    }
     override fun count(): Int = entries.size
-    override fun putEntries(rows: List<ManifestEntryRow>) = rows.forEach { entries[it.entryHash] = it }
+    /** Entry rows written by downloads (inserts, upserts and re-typed rows). */
+    var entryRowWrites = 0
+    var retypeCalls = 0
+    override fun putEntries(rows: List<ManifestEntryRow>) = rows.forEach {
+        entryRowWrites++
+        entries[it.entryHash] = it
+    }
     override fun removeEntries(hashes: List<String>) = hashes.forEach { entries.remove(it) }
     override fun clearEntries() = entries.clear()
-    override fun localUses(): List<LocalUseRow> = localUses.values.toList()
+    /** Set to make reading the local admissions throw — an I/O error during restore. */
+    var failLocalUsesRead = false
+    /** Runs while local admissions are read — something racing a restore. */
+    var onLocalUsesRead: () -> Unit = {}
+    override fun localUses(): List<LocalUseRow> {
+        onLocalUsesRead()
+        check(!failLocalUsesRead) { "disk I/O error" }
+        return localUses.values.toList()
+    }
     override fun putLocalUse(row: LocalUseRow) {
         check(!failLocalUse) { "disk full" }
         localUses[row.entryHash] = row
     }
 
     override fun clearLocalUses() = localUses.clear()
+    /** Like the SQL: rewrites only the rows of the type whose values differ. */
+    override fun retype(ticketTypeId: String, name: String, validFrom: String?, validUntil: String?) {
+        retypeCalls++
+        entries.replaceAll { _, e ->
+            if (e.ticketTypeId == ticketTypeId && (e.ticketTypeName != name || e.validFrom != validFrom || e.validUntil != validUntil)) {
+                entryRowWrites++
+                e.copy(ticketTypeName = name, validFrom = validFrom, validUntil = validUntil)
+            } else {
+                e
+            }
+        }
+    }
     override fun clearMeta() {
         meta = null
     }
 
     override fun apply(meta: ManifestMetaRow, full: Boolean, removed: List<String>, entries: List<ManifestEntryRow>) {
         applyCalls++
+        check(!failApply) { "disk full" }
         super.apply(meta, full, removed, entries)
     }
 }
@@ -101,6 +144,17 @@ class FakeStorage(
     var destroyed = 0
         private set
 
+    /** Like [GateStorage]: after [GateStorage.destroy] nothing creates the database until [GateStorage.startEvent]. */
+    var closed = false
+        private set
+
+    /** Set to make opening the database throw — a busy Keystore, a failed migration, a lost key. */
+    var failOpen: Exception? = null
+    var hint: Int? = null
+
+    /** Set to make every transaction fail at commit, after its body ran — an fsync that fails. */
+    var failCommit = false
+
     val db: GateDatabase = mockk {
         every { scans() } returns scans
         every { manifest() } returns manifest
@@ -110,11 +164,24 @@ class FakeStorage(
     }
 
     val storage: GateStorage = mockk {
-        every { db() } answers { onDisk = true; db }
-        every { existing() } answers { if (onDisk) db else null }
+        every { db() } answers {
+            check(!closed) { "event database closed — no event is open" }
+            failOpen?.let { throw it }
+            onDisk = true
+            db
+        }
+        every { existing() } answers {
+            if (onDisk && !closed) failOpen?.let { throw it }
+            if (onDisk && !closed) db else null
+        }
+        every { unsyncedHint() } answers { hint }
+        every { recordUnsynced(any()) } answers { hint = firstArg<() -> Int>()() }
+        every { startEvent() } answers { closed = false }
         every { lastWriteAt() } answers { if (onDisk) lastWrite else null }
         every { destroy() } answers {
             destroyed++
+            hint = null
+            closed = true
             onDisk = false
             scans.rows.clear()
             manifest.entries.clear()
@@ -131,7 +198,7 @@ class FakeStorage(
         val metaSnap = manifest.meta
         val sessionSnap = session.row
         try {
-            return body()
+            return body().also { check(!failCommit) { "commit failed" } }
         } catch (e: Throwable) {
             scans.rows.clear(); scans.rows.putAll(scanSnap)
             manifest.localUses.clear(); manifest.localUses.putAll(useSnap)

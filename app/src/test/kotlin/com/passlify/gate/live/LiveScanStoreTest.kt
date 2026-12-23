@@ -1,5 +1,6 @@
 package com.passlify.gate.live
 
+import com.passlify.gate.scan.SyncState
 import com.passlify.gate.api.ApiResult
 import com.passlify.gate.api.GateApiClient
 import com.passlify.gate.api.dto.ProblemDto
@@ -70,6 +71,11 @@ class LiveScanStoreTest {
         every { markLocal(any(), any(), any(), any()) } answers {
             fs.manifest.putLocalUse(LocalUseRow(firstArg(), secondArg<Instant>().toString(), thirdArg(), arg(3)))
         }
+        every { persistLocal(any(), any(), any(), any()) } answers {
+            fs.manifest.putLocalUse(LocalUseRow(firstArg(), secondArg<Instant>().toString(), thirdArg(), arg(3)))
+            LiveTicketManifest.LocalUse(secondArg(), thirdArg(), arg(3))
+        }
+        every { commitLocal(any(), any()) } returns Unit
     }
     private val sessionStore = mockk<SessionStore> { every { state } returns session }
     private val identity = mockk<DeviceIdentity> { every { deviceId } returns "dev-1" }
@@ -82,7 +88,10 @@ class LiveScanStoreTest {
     }
 
     private fun TestScope.store() =
-        LiveScanStore(api, manifest, sessionStore, net, identity, clock, fs.storage, AppScope(backgroundScope.coroutineContext), scheduler)
+        LiveScanStore(
+            api, manifest, sessionStore, net, identity, clock, fs.storage, AppScope(backgroundScope.coroutineContext), scheduler,
+            hintDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler),
+        )
 
     private fun admission(id: String, at: Instant = t0, ticket: String = "T-$id", gate: String? = "Ulaz A") =
         Admission(scanId = id, ticketId = ticket, qrToken = "QR-$id", gate = gate, at = at)
@@ -386,7 +395,10 @@ class LiveScanStoreTest {
     @Test
     fun `nothing is read when there is no event database`() = runTest {
         val empty = FakeStorage(exists = false)
-        val store = LiveScanStore(api, manifest, sessionStore, net, identity, clock, empty.storage, AppScope(backgroundScope.coroutineContext), scheduler)
+        val store = LiveScanStore(
+            api, manifest, sessionStore, net, identity, clock, empty.storage, AppScope(backgroundScope.coroutineContext), scheduler,
+            hintDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler),
+        )
         store.records.value.shouldBeEmpty()
         verify(exactly = 0) { empty.storage.db() }
     }
@@ -523,5 +535,118 @@ class LiveScanStoreTest {
         store.syncNow()
         advanceTimeBy(5_000)
         coVerify(exactly = 0) { api.batch(any()) }
+    }
+
+    @Test
+    fun `RV2-F03 the queue loads once storage becomes available, and its size is remembered for the start-clean warning`() = runTest {
+        fs.scans.put(ScanRow.from(offlineAdmit("s-1", t0), qrToken = "QR-s-1", entryHash = "H-T-s-1"))
+        session.value = GateSession.StorageUnavailable(failedRetries = 0, permanent = false, unsynced = null)
+        val store = store()
+        runCurrent()
+        store.state.value.pending shouldBe 0
+
+        session.value = GateSession.Open(EVENT, "Ulaz A", scanning = true)
+        runCurrent()
+
+        store.state.value.pending shouldBe 1
+        store.records.value.single().id shouldBe "s-1"
+        fs.hint shouldBe 1
+    }
+
+    @Test
+    fun `RV3-F5 until the stored queue was read the store says so, and a reload reads it`() = runTest {
+        fs.scans.put(ScanRow.from(offlineAdmit("s-1", t0), qrToken = "QR-s-1", entryHash = "H-T-s-1"))
+        fs.scans.failReads = true
+        val store = store()
+        runCurrent()
+        store.state.value.loaded shouldBe false
+        store.reload() shouldBe false
+
+        fs.scans.failReads = false
+        store.reload() shouldBe true
+        store.state.value.loaded shouldBe true
+        store.state.value.pending shouldBe 1
+    }
+
+    @Test
+    fun `RV3-F7 the unsynced-count hint is written off the scan path, after the admission`() = runTest {
+        val store = store()
+        runCurrent()
+        store.recordAdmission(admission("s-1"))
+        fs.hint shouldBe 0 // nothing written on the scan path itself (0 = the count at load)
+
+        runCurrent()
+        fs.hint shouldBe 1
+    }
+
+    @Test
+    fun `RVF-F38 a late first load keeps the richer in-memory record`() = runTest {
+        fs.scans.failReads = true
+        val store = store()
+        runCurrent()
+        store.recordAdmission(admission("s-1"))
+        fs.scans.failWrites = true // the display fields never reach the database
+        store.log(offlineAdmit("s-1", t0))
+        fs.scans.failWrites = false
+        fs.scans.failReads = false
+
+        store.reload() shouldBe true
+
+        store.records.value.single().attendeeName shouldBe "Ana"
+        store.state.value.pending shouldBe 1
+    }
+
+    @Test
+    fun `RVF-F30 a queue that stays unreadable offers a confirmed close, with the remembered count`() = runTest {
+        fs.hint = 4
+        fs.scans.failReads = true
+        val store = store()
+        runCurrent()
+        repeat(5) { store.reload() } // automatic reloads (a screen opening, ticks) don't count
+        store.state.value.canCloseUnread shouldBe false
+        repeat(SyncState.MAX_LOAD_FAILURES) { store.reload(byOperator = true) }
+
+        store.state.value.apply {
+            loaded shouldBe false
+            canCloseUnread shouldBe true
+            unsyncedHint shouldBe 4
+        }
+    }
+
+    @Test
+    fun `VER-CR-21 storage unavailable in a background run is retried once, then left for WorkManager to retry`() = runTest {
+        session.value = GateSession.StorageUnavailable(failedRetries = 0, permanent = false, unsynced = 12)
+        every { sessionStore.retryStorage(any()) } answers { } // the open still fails
+        val store = store()
+
+        store.syncInBackground() shouldBe BackgroundSync.RETRY
+        verify { sessionStore.retryStorage(false) }
+    }
+
+    @Test
+    fun `VER-CR-25 after a wipe the store is loaded, so the next event's failed read is not hidden`() = runTest {
+        fs.scans.failReads = true
+        val store = store()
+        runCurrent()
+        store.wipe()
+
+        store.state.value.loaded shouldBe true
+        store.reload() shouldBe true // memory equals the deleted database: nothing to read
+    }
+
+    @Test
+    fun `OFF-CR-18 a deferred queue read never runs on the calling thread`() = runTest {
+        fs.scans.failReads = true
+        net.online.value = true
+        val store = store()
+        runCurrent()
+        fs.scans.failReads = false
+        val before = fs.scans.reads
+
+        store.syncNow() // e.g. log() of a pending verdict, on the main thread
+        fs.scans.reads shouldBe before
+
+        runCurrent()
+        store.state.value.loaded shouldBe true
     }
 }

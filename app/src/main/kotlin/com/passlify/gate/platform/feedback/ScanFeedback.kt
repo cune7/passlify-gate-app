@@ -59,6 +59,16 @@ class ScanFeedback @Inject constructor(
         }
     }
 
+    /**
+     * "Can't verify" and "scan didn't complete" — neither an admit nor a refusal (constitution II).
+     * `DESIGN_SYSTEM.md` *Verdict surfaces*: the low buzzer, but a plain **triple** buzz, not the
+     * refusal's long triple — so at hip height a failure never feels like "turn them away" (CR-73).
+     */
+    fun signalProblem() {
+        tone(ToneGenerator.TONE_SUP_ERROR, DENIED_TONE_MS)
+        vibrate(PATTERN_PROBLEM)
+    }
+
     private fun tone(type: Int, durationMs: Int) {
         if (!soundEnabled) return
         runCatching { tones?.startTone(type, durationMs) }
@@ -90,5 +100,7 @@ class ScanFeedback @Inject constructor(
         val PATTERN_ALLOWED = longArrayOf(0, 60)
         val PATTERN_PROVISIONAL = longArrayOf(0, 60, 90, 60)
         val PATTERN_DENIED = longArrayOf(0, 130, 80, 130, 80, 130)
+        /** Short triple: can't verify / scan didn't complete (DESIGN_SYSTEM.md). */
+        val PATTERN_PROBLEM = longArrayOf(0, 50, 70, 50, 70, 50)
     }
 }

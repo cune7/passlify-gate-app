@@ -15,6 +15,8 @@ import com.passlify.gate.domain.TicketStatus
 import com.passlify.gate.domain.TokenHasher
 import com.passlify.gate.domain.Verdict
 import com.passlify.gate.platform.feedback.ScanFeedback
+import com.passlify.gate.scan.ManifestState
+import com.passlify.gate.scan.ManifestSync
 import com.passlify.gate.scan.ScanJournal
 import com.passlify.gate.scan.ScanRecord
 import com.passlify.gate.scan.ScanServer
@@ -66,8 +68,13 @@ class ScannerViewModelTest {
 
     private class Manifest : TicketManifest {
         val entries = HashMap<String, ManifestEntry>()
+        /** Runs whenever the roster is rebuilt — lets a test see what the screen showed at that moment. */
+        var onAll: () -> Unit = {}
         override fun lookup(ticketId: String) = entries[ticketId]
-        override fun all() = entries.values.toList()
+        override fun all(): List<ManifestEntry> {
+            onAll()
+            return entries.values.toList()
+        }
         override fun tokenHash(rawQr: String) = TokenHasher.hash(SALT, rawQr)
     }
 
@@ -109,6 +116,11 @@ class ScannerViewModelTest {
     private val feedback = mockk<ScanFeedback>(relaxed = true)
     private val session = MutableStateFlow<GateSession>(GateSession.Open(EVENT, "Ulaz A", scanning = true))
     private val sessionStore = mockk<SessionStore> { every { state } returns session }
+    private val manifestState = MutableStateFlow<ManifestState>(ManifestState.Idle)
+    private val manifestSync = object : ManifestSync {
+        override val state = manifestState
+        override fun refresh() = Unit
+    }
     private val sync = object : SyncEngine {
         override val state = MutableStateFlow(SyncState())
         override fun syncNow() = Unit
@@ -121,7 +133,8 @@ class ScannerViewModelTest {
     fun setUp() {
         Dispatchers.setMain(StandardTestDispatcher())
         val pipeline = ScanPipeline(ScanGate({ nowMs }), LocalVerdictResolver(QrTokenDecoder(), manifest), recorder)
-        vm = ScannerViewModel(pipeline, server, recorder, manifest, journal, sync, net, feedback, sessionStore, DemoControls.None)
+        vm = ScannerViewModel(pipeline, server, recorder, manifest, manifestSync, journal, sync, net, feedback, sessionStore, DemoControls.None)
+            .also { it.background = Dispatchers.Main }
     }
 
     @AfterEach
@@ -385,10 +398,12 @@ class ScannerViewModelTest {
         net.online.value = false
         entry()
         vm.refresh()
+        runCurrent()
         vm.state.value.total shouldBe 1
         vm.state.value.admitted shouldBe 0
         manifest.entries[TICKET_ID] = manifest.entries.getValue(TICKET_ID).copy(localUsedAt = Instant.now())
         vm.refresh()
+        runCurrent()
         vm.state.value.admitted shouldBe 1
     }
 
@@ -403,5 +418,160 @@ class ScannerViewModelTest {
         vm.onCameraAvailability(false)
         vm.state.value.torchAvailable shouldBe true
         vm.state.value.cameraAvailable shouldBe false
+    }
+
+    // --- review baseline 2026-12 --------------------------------------------------------------------
+
+    @Test
+    fun `CR-66 a slow online answer does not let the same badge, still in frame, scan again after the overlay`() = runTest {
+        val reply = CompletableDeferred<ServerAnswer>()
+        server.answer = { reply.await() }
+        vm.onQrDecoded(qr)
+        runCurrent()
+
+        // The server takes 2.3 s; the overlay then shows for the cooldown.
+        nowMs += 2_300
+        reply.complete(ServerAnswer.Answered(Verdict.Allowed(ScannedTicket(ticketId = TICKET_ID, attendeeName = "Ana"))))
+        runCurrent()
+        advanceTimeBy(ScanGate.COOLDOWN_MS + 1)
+        nowMs += ScanGate.COOLDOWN_MS + 1
+        vm.state.value.scanningPaused shouldBe false
+
+        // The badge just admitted is still in frame: no second scan, no red ALREADY_USED.
+        vm.onQrDecoded(qr)
+        runCurrent()
+        server.calls shouldHaveSize 1
+        journal.records.value shouldHaveSize 1
+
+        // The next person's badge is scanned as usual.
+        vm.onQrDecoded(Tokens.token(ticketId = "44444444-4444-4444-4444-444444444444"))
+        runCurrent()
+        server.calls shouldHaveSize 2
+    }
+
+    @Test
+    fun `CR-67 a server answer that lands after the event was closed writes nothing`() = runTest {
+        val reply = CompletableDeferred<ServerAnswer>()
+        server.answer = { reply.await() }
+        vm.onQrDecoded(qr)
+        runCurrent()
+
+        session.value = GateSession.None // the operator closed the event meanwhile
+        reply.complete(ServerAnswer.Answered(Verdict.Allowed(ScannedTicket(ticketId = TICKET_ID, attendeeName = "Ana"))))
+        runCurrent()
+
+        recorder.confirmed.shouldBeEmpty()
+        journal.records.value.shouldBeEmpty()
+        vm.state.value.verdict.shouldBeNull()
+        vm.state.value.checking shouldBe false
+    }
+
+    @Test
+    fun `CR-75 the verdict is on screen before the arrived counter is rebuilt`() = runTest {
+        net.online.value = false
+        entry()
+        runCurrent()
+        var verdictWhenCounted: Verdict? = null
+        manifest.onAll = { verdictWhenCounted = vm.state.value.verdict }
+
+        vm.onQrDecoded(qr)
+        runCurrent()
+
+        verdictWhenCounted.shouldBeInstanceOf<Verdict.AllowedProvisional>()
+        vm.state.value.total shouldBe 1
+    }
+
+    @Test
+    fun `CR-79 the counters follow a manifest download that finishes after the scanner opened`() = runTest {
+        runCurrent()
+        vm.state.value.total shouldBe 0
+
+        entry()
+        manifestState.value = ManifestState.Ready(version = 1, entries = 1, at = Instant.now())
+        runCurrent()
+
+        vm.state.value.total shouldBe 1
+    }
+
+    @Test
+    fun `RV2-F15 a badge still in frame after a held overlay is dismissed is not scanned again`() = runTest {
+        net.online.value = false
+        entry()
+        vm.onQrDecoded(qr)
+        vm.holdVerdict() // a dispute: the operator pins the overlay
+        nowMs += 10_000
+        advanceTimeBy(10_000)
+        vm.dismissVerdict()
+
+        vm.onQrDecoded(qr) // the same badge, still in frame
+        runCurrent()
+
+        journal.records.value shouldHaveSize 1
+        verify(exactly = 1) { feedback.signal(any()) }
+
+        // Once it has left the frame for the dedup window, it is a new scan again.
+        nowMs += ScanGate.DEDUP_WINDOW_MS
+        vm.onQrDecoded(qr)
+        journal.records.value shouldHaveSize 2
+    }
+
+    @Test
+    fun `RV2-F13 CR-73 a failed scan and a can't-verify scan never feel like a refusal`() = runTest {
+        net.online.value = false
+        vm.onQrDecoded(qr) // not in the manifest, offline: can't verify
+        vm.state.value.needsServer shouldBe true
+
+        nextPerson()
+        entry()
+        recorder.fail = true
+        vm.onQrDecoded(qr) // the durable write fails
+        vm.state.value.failed shouldBe true
+
+        verify(exactly = 0) { feedback.signal(any()) }
+        verify(exactly = 2) { feedback.signalProblem() }
+    }
+
+    @Test
+    fun `RV3-F4 a scan in flight when access is lost is dropped, with no offline admission`() = runTest {
+        entry()
+        val reply = CompletableDeferred<ServerAnswer>()
+        server.answer = { reply.await() }
+        vm.onQrDecoded(qr)
+        runCurrent()
+
+        session.value = GateSession.AccessLost(EVENT, "Ulaz A", com.passlify.gate.domain.AccessLoss.GATE_CLOSED)
+        reply.complete(ServerAnswer.Unreachable) // the call then times out
+        runCurrent()
+
+        recorder.admissions.shouldBeEmpty()
+        journal.records.value.shouldBeEmpty()
+        vm.state.value.verdict.shouldBeNull()
+        verify(exactly = 0) { feedback.signal(any()) }
+    }
+
+    @Test
+    fun `RVF-F31 a camera that failed to bind is tried again, never 'no camera' for good`() = runTest {
+        vm.onCameraAvailability(false)
+        vm.state.value.cameraAvailable shouldBe false
+
+        vm.retryCamera() // on resume, or the operator taps the no-camera hint
+
+        vm.state.value.cameraAvailable shouldBe true
+    }
+
+    @Test
+    fun `VER-CR-22 a server verdict that lands after access was lost is still shown — online wins`() = runTest {
+        val reply = CompletableDeferred<ServerAnswer>()
+        server.answer = { reply.await() }
+        vm.onQrDecoded(qr)
+        runCurrent()
+
+        session.value = GateSession.AccessLost(EVENT, "Ulaz A", com.passlify.gate.domain.AccessLoss.REVOKED)
+        reply.complete(ServerAnswer.Answered(Verdict.Allowed(ScannedTicket(ticketId = TICKET_ID, attendeeName = "Ana"))))
+        runCurrent()
+
+        vm.state.value.verdict.shouldBeInstanceOf<Verdict.Allowed>()
+        recorder.confirmed shouldBe listOf(TICKET_ID)
+        journal.records.value.single().kind shouldBe ScanRecord.Kind.ADMITTED
     }
 }

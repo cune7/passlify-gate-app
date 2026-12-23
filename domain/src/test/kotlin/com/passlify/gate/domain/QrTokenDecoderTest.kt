@@ -112,4 +112,11 @@ class QrTokenDecoderTest {
             decoder.decode("a".repeat(10_000) + "." + "b".repeat(10_000)).shouldBeNull()
         }
     }
+
+    @Test
+    fun `RV2-F24 CR-87 the serial suffix is the serial's last segment, the same on every verdict path`() {
+        QrToken(ticketId = "t", eventId = "e", serialNumber = "PASS-A1B2C3-002", raw = "r").serialSuffix shouldBe "002"
+        QrToken(ticketId = "t", eventId = "e", serialNumber = "PASS-A1B2C3-0042", raw = "r").serialSuffix shouldBe "0042"
+        QrToken(ticketId = "t", eventId = "e", serialNumber = "ABCDEFGH", raw = "r").serialSuffix shouldBe "EFGH"
+    }
 }

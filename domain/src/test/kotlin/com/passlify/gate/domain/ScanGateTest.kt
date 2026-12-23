@@ -137,4 +137,26 @@ class ScanGateTest {
         wide.offer("token-0") shouldBe ScanGate.Admission.Duplicate
         wide.offer("token-199") shouldBe ScanGate.Admission.Duplicate
     }
+
+    @Test
+    fun `CR-66 a verdict settled late restarts that badge's dedup window and the cooldown`() {
+        scan("abc") shouldBe ScanGate.Admission.Accepted
+        clock.advance(2_300) // the server took 2.3 s
+        gate.settle("abc")
+        clock.advance(ScanGate.COOLDOWN_MS - 1)
+        gate.offer("def") shouldBe ScanGate.Admission.CoolingDown
+        clock.advance(2)
+        // 3.7 s after the first offer, past the original 3.5 s window — still the same badge in frame.
+        gate.offer("abc") shouldBe ScanGate.Admission.Duplicate
+        gate.offer("def") shouldBe ScanGate.Admission.Accepted
+    }
+
+    @Test
+    fun `RV2-F15 touch restarts a token's dedup window without a new cooldown`() {
+        scan("abc") shouldBe ScanGate.Admission.Accepted
+        clock.advance(10_000)
+        gate.touch("abc")
+        gate.offer("abc") shouldBe ScanGate.Admission.Duplicate
+        gate.offer("def") shouldBe ScanGate.Admission.Accepted
+    }
 }

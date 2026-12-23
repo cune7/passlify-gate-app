@@ -9,7 +9,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * lock a door phone out:
  *
  * - **Root-CA pins, not leaf or intermediate.** The API sits behind Caddy, whose ACME issuers are
- *   Let's Encrypt (ISRG Root X1 / X2) with ZeroSSL (Sectigo USERTrust RSA / ECC) as the fallback.
+ *   Let's Encrypt (ISRG Root X1 / X2, and the Gen Y roots YE / YR) with ZeroSSL (Sectigo USERTrust RSA / ECC) as the fallback.
  *   Leaf keys rotate every renewal and Let's Encrypt rotates its intermediates (R10/R11/E5/E6 → …)
  *   on its own schedule; the roots are valid to 2035–2040. Pinning the roots of both issuers stops a
  *   certificate mis-issued by any *other* CA in the device's store, survives every routine renewal and
@@ -28,6 +28,12 @@ object ApiPinning {
         "sha256/diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=", // ISRG Root X2 (Let's Encrypt, ECDSA)
         "sha256/x4QzPSC810K5/cMjb05Qm4k3Bw5zBn4lTdO/nEW/Td4=", // USERTrust RSA (ZeroSSL / Sectigo)
         "sha256/ICGRfpgmOUXIWcQ/HXPLQTkFPEFPoDyjvH7ohhQpjzs=", // USERTrust ECC (ZeroSSL / Sectigo)
+        // Let's Encrypt Gen Y (generated 2025-09-03; intermediates YE1/YE2/YR1/YR2 are listed as active).
+        // Today those chains are cross-signed up to X1/X2, so the pins above match; once a phone's root store
+        // trusts YE/YR itself, OkHttp's cleaned chain ends there and only these pins match (CR-77). Computed
+        // from letsencrypt.org/certs/gen-y/root-{ye,yr}.der and checked against crt.sh.
+        "sha256/sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=", // ISRG Root YE (Let's Encrypt, ECDSA)
+        "sha256/fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=", // ISRG Root YR (Let's Encrypt, RSA)
     )
 
     /**

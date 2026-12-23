@@ -67,7 +67,4 @@ object ScanMapper {
  * `002`), which is exactly the manifest's `sn` — so a ticket shows the same suffix whether it was
  * decided online, offline or seen in the server log. Falls back to the last four characters.
  */
-fun serialSuffixOf(serial: String): String? {
-    val s = serial.trim().takeIf { it.isNotEmpty() } ?: return null
-    return s.substringAfterLast('-').takeIf { it.isNotEmpty() && it.length < s.length } ?: s.takeLast(4)
-}
+fun serialSuffixOf(serial: String): String? = com.passlify.gate.domain.serialSuffixOf(serial)

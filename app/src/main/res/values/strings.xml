@@ -322,4 +322,23 @@
     <string name="scanner_debug_scan" translatable="false">Scan</string>
     <string name="scanner_debug" translatable="false">Debug</string>
     <string name="scanner_debug_title" translatable="false">Feed a ticket (live backend)</string>
+    <string name="storage_unavailable_title">This phone\'s event data can\'t be opened</string>
+    <string name="storage_unavailable_body">The guest list and the scans not yet sent are still on this phone, but it couldn\'t open them just now. Try again — nothing has been deleted.</string>
+    <string name="storage_unavailable_permanent">The guest list and the scans not yet sent are on this phone, but they can no longer be read on this phone.</string>
+    <string name="storage_retry">Try again</string>
+    <string name="storage_start_clean">Start clean</string>
+    <string name="storage_start_clean_confirm">Delete it and start clean</string>
+    <string name="storage_start_clean_warning_unknown">This deletes everything about the event on this phone, including any scans that never reached the server. Tell the organizer first.</string>
+    <plurals name="storage_start_clean_warning">
+        <item quantity="one">This deletes everything about the event on this phone, including at least %1$d scan that never reached the server. Tell the organizer first.</item>
+        <item quantity="other">This deletes everything about the event on this phone, including at least %1$d scans that never reached the server. Tell the organizer first.</item>
+    </plurals>
+    <string name="close_event_not_loaded">The scans saved on this phone couldn\'t be read yet, so it can\'t tell whether any are unsynced. Try again before closing.</string>
+    <string name="close_unread">Close anyway</string>
+    <string name="close_unread_confirm">Delete everything and close</string>
+    <string name="close_unread_warning_unknown">The scans saved on this phone still can\'t be read. Closing deletes everything about the event on this phone, including any scans that never reached the server. Tell the organizer first.</string>
+    <plurals name="close_unread_warning">
+        <item quantity="one">The scans saved on this phone still can\'t be read. Closing deletes everything about the event on this phone, including at least %1$d scan that never reached the server. Tell the organizer first.</item>
+        <item quantity="other">The scans saved on this phone still can\'t be read. Closing deletes everything about the event on this phone, including at least %1$d scans that never reached the server. Tell the organizer first.</item>
+    </plurals>
 </resources>

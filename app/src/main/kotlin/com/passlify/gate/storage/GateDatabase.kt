@@ -88,6 +88,16 @@ interface ManifestDao {
         clearMeta()
     }
 
+    /**
+     * The guest list and its meta, but **not** this device's own admissions (`local_use`): they are the
+     * only record of whom this phone let in before the server heard of it (RV2-F12).
+     */
+    @Transaction
+    fun clearManifest() {
+        clearEntries()
+        clearMeta()
+    }
+
     /** One delta (or full download) lands atomically: a crash mid-apply leaves the previous version. */
     @Transaction
     fun apply(meta: ManifestMetaRow, full: Boolean, removed: List<String>, entries: List<ManifestEntryRow>) {
@@ -95,6 +105,24 @@ interface ManifestDao {
         removed.chunked(MAX_VARS).forEach(::removeEntries)
         entries.chunked(MAX_VARS).forEach(::putEntries)
         putMeta(meta)
+    }
+
+    /**
+     * A ticket type's fields, copied into every one of its entries (CR-70). Only rows whose values differ
+     * are rewritten: SQLite rewrites a row even when an UPDATE sets the same values (RV2-F06).
+     */
+    @Query(
+        """UPDATE manifest_entry SET ticketTypeName = :name, validFrom = :validFrom, validUntil = :validUntil
+           WHERE ticketTypeId = :ticketTypeId
+             AND (ticketTypeName IS NOT :name OR validFrom IS NOT :validFrom OR validUntil IS NOT :validUntil)""",
+    )
+    fun retype(ticketTypeId: String, name: String, validFrom: String?, validUntil: String?)
+
+    /** [apply], then the download's current ticket types onto every entry held — in one transaction. */
+    @Transaction
+    fun applyAndRetype(meta: ManifestMetaRow, full: Boolean, removed: List<String>, entries: List<ManifestEntryRow>, types: List<TicketTypeRow>) {
+        apply(meta, full, removed, entries)
+        types.forEach { retype(it.id, it.name, it.validFrom, it.validUntil) }
     }
 }
 

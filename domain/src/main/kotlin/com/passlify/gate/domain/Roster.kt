@@ -18,12 +18,16 @@ object Roster {
         // permanently short of the number the organizer is watching.
         val live = entries.filter { it.status != TicketStatus.VOID }
 
+        // One tier per ticket type id — the roster's tier strip keys on it. A type renamed mid-event can
+        // briefly carry two names across its entries; the one most of them carry wins (ties: the later
+        // name alphabetically, so the choice is stable).
         val tiers = live
-            .groupBy { it.ticketTypeId to it.ticketTypeName }
-            .map { (key, group) ->
+            .groupBy { it.ticketTypeId }
+            .map { (typeId, group) ->
                 TierCount(
-                    ticketTypeId = key.first,
-                    name = key.second,
+                    ticketTypeId = typeId,
+                    name = group.groupingBy { it.ticketTypeName }.eachCount()
+                        .entries.maxWith(compareBy<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).key,
                     admitted = group.count { it.isUsed },
                     total = group.size,
                 )

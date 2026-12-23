@@ -26,9 +26,20 @@ data class QrToken(
      * ("…-0042"). Never show the whole serial — it's long and nobody reads it.
      */
     val serialSuffix: String
-        get() = serialNumber.takeLast(SERIAL_SUFFIX_LENGTH)
+        // The same rule as the manifest's `sn` and the server's answers, so one ticket shows one suffix
+        // whichever path decided it (CR-87).
+        get() = serialSuffixOf(serialNumber).orEmpty()
 
     companion object {
         const val SERIAL_SUFFIX_LENGTH = 4
     }
+}
+
+/**
+ * The part of a serial shown for disputes: its last `-` segment (`PASS-A1B2C3-0042` → `0042`), or the
+ * last [QrToken.SERIAL_SUFFIX_LENGTH] characters when it has none. `null` for a blank serial.
+ */
+fun serialSuffixOf(serial: String): String? {
+    val s = serial.trim().takeIf { it.isNotEmpty() } ?: return null
+    return s.substringAfterLast('-').takeIf { it.isNotEmpty() && it.length < s.length } ?: s.takeLast(QrToken.SERIAL_SUFFIX_LENGTH)
 }
